@@ -56,8 +56,17 @@ function endpoint() {
 
 Office.onReady(() => {
   const keyInput = document.getElementById("key");
-  keyInput.value = localStorage.getItem("gemini_key") || "";
-  keyInput.addEventListener("input", () => localStorage.setItem("gemini_key", keyInput.value.trim()));
+  let savedKey = localStorage.getItem("gemini_key") || "";
+  try {
+    const roam = Office.context.roamingSettings.get("gemini_key");
+    if (!savedKey && roam) { savedKey = roam; localStorage.setItem("gemini_key", roam); }
+  } catch (e) {}
+  keyInput.value = savedKey;
+  keyInput.addEventListener("input", () => {
+    const v = keyInput.value.trim();
+    localStorage.setItem("gemini_key", v);
+    try { Office.context.roamingSettings.set("gemini_key", v); Office.context.roamingSettings.saveAsync(); } catch (e) {}
+  });
   const strong = document.getElementById("strong");
   strong.checked = localStorage.getItem("gemini_strong") === "1";
   strong.addEventListener("change", () => { localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"); updateCounter(); });
@@ -290,7 +299,8 @@ async function selectedAddress() {
 
 /* ---------- Gemini ---------- */
 async function askGemini(systemPrompt, userPrompt) {
-  const key = ((document.getElementById("key")||{}).value || localStorage.getItem("gemini_key") || "").trim();
+  let key = ((document.getElementById("key")||{}).value || localStorage.getItem("gemini_key") || "").trim();
+  if (!key) { try { key = (Office.context.roamingSettings.get("gemini_key") || "").trim(); } catch (e) {} }
   if (key) localStorage.setItem("gemini_key", key);
   if (!key) throw new Error("حط مفتاح Gemini API الأول: افتح ⚙️ الإعدادات تحت والصقه هناك.");
   const standing = (localStorage.getItem("gemini_standing") || "").trim();
