@@ -135,6 +135,15 @@ Office.onReady(() => {
   bind("previewToggle", "costed_preview", "checked");
   bind("enterSend", "costed_enter", "checked");
   bind("fontSize", "costed_font", "value", el => { document.body.style.fontSize = el.value + "px"; });
+  bind("showUsage", "costed_showusage", "checked", el => {
+    const u = document.getElementById("usage"); if (u) u.style.display = el.checked ? "block" : "none";
+  });
+  bind("accent", "costed_accent", "value", el => {
+    const colors = { green: "#107c41", navy: "#1b3a6b", purple: "#6a1b9a", dark: "#212121" };
+    const c = colors[el.value] || colors.green;
+    document.querySelector(".send").style.background = c;
+    document.querySelector("header").style.background = "linear-gradient(135deg," + c + "," + c + "dd)";
+  });
   bind("temp", "costed_temp", "value", el => {
     const v = Number(el.value);
     document.getElementById("tempVal").textContent = v <= 2 ? "(دقة عالية)" : v <= 6 ? "(متوازن)" : "(إبداع أكتر)";
@@ -432,6 +441,8 @@ const SYSTEM_AGENT = [
   '{"type":"printSetup","orientation":"landscape","fitToPage":true} / {"type":"mergeCenter","range":"A1:D1"}  // center across selection',
   '{"type":"duplicateSheet","name":"Scenario"} / {"type":"cleanData","range":"A1:D100"}  // trim spaces, text-numbers to numbers',
   '{"type":"printArea","range":"A1:F50","titleRows":"1:1"}',
+  '{"type":"tabColor","color":"#107C41"} / {"type":"hideSheet","hidden":true} / {"type":"protectSheet"} / {"type":"addNote","cell":"B2","text":"ملحوظة"}',
+  '{"type":"rowHeight","rows":"1:1","height":30} / {"type":"wrapText","range":"A1:D10"} / {"type":"sparkline","range":"F2","source":"B2:E2"}',
   "Rules: use real addresses from the data given. Prefer formulas over hard values for totals/variance.",
   "You can do EVERYTHING: beautify, rebuild tables, charts, pivots, clean, search the data, audit, summarize, restructure. Combine many actions in one reply when needed. Search all provided sheets for the requested item and cite its cell.",
   "Center Across Selection instead of merged cells. Never delete data unless explicitly asked.",
@@ -574,6 +585,27 @@ async function applyActions(actions) {
         sheet.pageSetup.printArea = a.range;
         if (a.titleRows) sheet.pageSetup.printTitleRows = a.titleRows;
         sheet.pageSetup.fitToPage = true; sheet.pageSetup.fitToWidth = 1; sheet.pageSetup.fitToHeight = 0;
+      } else if (a.type === "tabColor") {
+        sheet.tabColor = a.color || "#107C41";
+      } else if (a.type === "hideSheet") {
+        sheet.visibility = a.hidden ? Excel.SheetVisibility.hidden : Excel.SheetVisibility.visible;
+      } else if (a.type === "protectSheet") {
+        sheet.protection.protect();
+      } else if (a.type === "addNote") {
+        const cell = sheet.getRange(a.cell);
+        try { ctx.workbook.comments.add(cell, String(a.text || "")); }
+        catch (e) { cell.values = [[String(a.text || "")]]; }
+      } else if (a.type === "rowHeight") {
+        const parts = String(a.rows || "1:1").split(":");
+        const start = parseInt(parts[0]) || 1, end = parseInt(parts[1]) || start;
+        for (let r = start; r <= end; r++) sheet.getRange("A" + r).format.rowHeight = a.height || 30;
+      } else if (a.type === "wrapText") {
+        const r = sheet.getRange(a.range);
+        r.format.wrapText = true; r.format.verticalAlignment = "Center";
+      } else if (a.type === "sparkline") {
+        if (sheet.sparklineGroups && sheet.sparklineGroups.add) {
+          sheet.sparklineGroups.add(Excel.SparklineType.line, sheet.getRange(a.source), sheet.getRange(a.range));
+        } else throw new Error("Sparklines مش متاحة في نسخة Excel دي");
       } else if (a.type === "pivot") {
         if (!sheet.pivotTables || !sheet.pivotTables.add)
           throw new Error("نسخة Excel دي مش بتدعم إنشاء Pivot من الإضافة");
@@ -615,7 +647,7 @@ function describeActions(actions) {
     filter: "فلتر", conditional: "تنسيق شرطي", dropdown: "قائمة منسدلة", pivot: "Pivot Table",
     insertRows: "إدراج صفوف", deleteRows: "حذف صفوف", insertCols: "إدراج أعمدة", deleteCols: "حذف أعمدة",
     removeDuplicates: "إزالة تكرار", findReplace: "بحث واستبدال", renameSheet: "إعادة تسمية شيت",
-    borders: "حدود", columnWidth: "عرض أعمدة", printSetup: "إعداد طباعة", mergeCenter: "توسيط عنوان", duplicateSheet: "نسخ الشيت", cleanData: "تنظيف بيانات", printArea: "منطقة طباعة" };
+    borders: "حدود", columnWidth: "عرض أعمدة", printSetup: "إعداد طباعة", mergeCenter: "توسيط عنوان", duplicateSheet: "نسخ الشيت", cleanData: "تنظيف بيانات", printArea: "منطقة طباعة", tabColor: "لون الشيت", hideSheet: "إخفاء شيت", protectSheet: "حماية شيت", addNote: "ملحوظة", rowHeight: "ارتفاع صفوف", wrapText: "لف نص", sparkline: "رسم مصغر" };
   return actions.map((a, i) => (i + 1) + ". " + (names[a.type] || a.type) +
     (a.range ? " على " + a.range : "") + (a.dataRange ? " من " + a.dataRange : "") +
     (a.name ? " باسم " + a.name : "") + (a.title ? " بعنوان " + a.title : "")).join("\n");
@@ -676,7 +708,7 @@ async function runUnified() {
   log(prompt, "me");
   lastPrompt = prompt;
   promptEl.value = "";
-  const busy = log("بيفكر…");
+  const busy = log("⏳ بيفكر وبيقرأ الشيت…");
   try {
     const context = await readContext();
     window.__jsonMode = true;

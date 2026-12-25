@@ -57,6 +57,18 @@
   body.dark details input,body.dark details select,body.dark details textarea{background:#101713;color:#ffffff;border-color:#33463a}
   body.dark details input::placeholder,body.dark details textarea::placeholder{color:#8fa398}
   body.dark a{color:#7fd6a4 !important}
+  header{background:linear-gradient(135deg,#0b5a34,#107c41 60%,#1a9e57);color:#fff;border-radius:18px;padding:14px;box-shadow:0 6px 18px rgba(16,124,65,.25)}
+  header h2{color:#fff} header small{color:#cdeeda}
+  .logo{background:rgba(255,255,255,.18);backdrop-filter:blur(4px);font-size:21px}
+  .msg{animation:pop .25s ease;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .send,.mic{transition:transform .15s,box-shadow .15s;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+  .send:hover,.mic:hover{transform:scale(1.07)}
+  .send:active,.mic:active{transform:scale(.95)}
+  #chat{scroll-behavior:smooth}
+  .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  body.dark header{background:linear-gradient(135deg,#0a3d24,#0e5c36)}
+  body.dark header h2{color:#fff} body.dark header small{color:#b7e4c9}
 </style>
 </head>
 <body>
@@ -76,6 +88,12 @@
 <div id="chat"></div>
 <div id="preview"></div>
 
+<div class="quick">
+  <button class="chip" data-q="ظبط الشيت ده بشكل احترافي كامل">🎨 تجميل احترافي</button>
+  <button class="chip" data-q="راجع الأرقام والإجماليات وقولي أي فروق">🔍 مراجعة أرقام</button>
+  <button class="chip" data-q="اعمل داشبورد ملخص بأهم الأرقام ورسم بياني">📊 داشبورد</button>
+  <button class="chip" data-q="لخص الشيت ده في أهم 5 نقاط">📝 تلخيص</button>
+</div>
 <div class="composer">
   <textarea id="prompt" rows="4" placeholder="اطلب أي حاجة: ظبط الشكل، اعمل جدول، رسم بياني، Pivot، دور على بند…"></textarea>
   <button id="mic" class="mic" title="اتكلم ونفّذ">🎤</button>
@@ -140,6 +158,15 @@
     </select>
   </label>
   <label><input type="checkbox" id="enterSend" checked/> Enter يبعت (Shift+Enter سطر جديد)</label>
+  <label><input type="checkbox" id="showUsage" checked/> إظهار عدّاد الاستخدام</label>
+  <label>لون الواجهة
+    <select id="accent">
+      <option value="green" selected>أخضر Excel</option>
+      <option value="navy">كحلي</option>
+      <option value="purple">بنفسجي</option>
+      <option value="dark">أسود</option>
+    </select>
+  </label>
   <div style="display:flex;gap:8px;margin-top:12px">
     <button class="chip" id="test" style="flex:1">اختبر الاتصال</button>
     <button class="chip" id="clearChat" style="flex:1">امسح المحادثة</button>
@@ -147,7 +174,7 @@
   </div>
 </details>
 
-<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 16</div>
-<script src="taskpane.js?v=16"></script>
+<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 17</div>
+<script src="taskpane.js?v=17"></script>
 </body>
 </html>
