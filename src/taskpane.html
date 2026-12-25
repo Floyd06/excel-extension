@@ -6,32 +6,62 @@
 <title>Ahmed AI Assistant</title>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
 <style>
-  body{font-family:Segoe UI,Tahoma,sans-serif;margin:0;padding:12px;background:#f7f7f7;color:#222}
-  h2{margin:0 0 8px;font-size:16px}
-  #chat{height:55vh;overflow:auto;background:#fff;border:1px solid #ddd;border-radius:8px;padding:10px}
-  .msg{margin:8px 0;white-space:pre-wrap;line-height:1.5}
-  .me{text-align:left;color:#0b5}
-  .ai{color:#222}
-  textarea{width:100%;box-sizing:border-box;margin-top:10px;padding:8px;border-radius:8px;border:1px solid #ccc}
-  button{margin-top:8px;padding:8px 14px;border:0;border-radius:8px;background:#107c41;color:#fff;cursor:pointer}
-  button.secondary{background:#555}
-  .row{display:flex;gap:6px;flex-wrap:wrap}
-  input[type=password]{width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #ccc}
-  small{color:#666}
+  *{box-sizing:border-box}
+  body{font-family:Segoe UI,Tahoma,sans-serif;margin:0;padding:12px;background:#f4f6f5;color:#1c2b22;font-size:13px}
+  h2{margin:0 0 2px;font-size:16px;color:#0b5a34}
+  small{color:#5a6b60}
+  #chat{height:46vh;overflow:auto;background:#fff;border:1px solid #d8e2db;border-radius:12px;padding:10px;margin-top:8px}
+  .msg{margin:8px 0;white-space:pre-wrap;line-height:1.55;padding:8px 10px;border-radius:10px}
+  .me{background:#e3f2e9;text-align:right}
+  .ai{background:#f7f9f8}
+  .err{background:#fdecea;color:#8b1a1a}
+  textarea{width:100%;margin-top:10px;padding:9px;border-radius:10px;border:1px solid #c4d2c9;font-family:inherit}
+  button{padding:8px 10px;border:0;border-radius:9px;background:#107c41;color:#fff;cursor:pointer;font-family:inherit;font-size:12.5px}
+  button.secondary{background:#3d4a42}
+  button.warn{background:#b3261e}
+  button:disabled{opacity:.5}
+  .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .row button{flex:1 1 30%}
+  input[type=password],select{width:100%;padding:8px;border-radius:9px;border:1px solid #c4d2c9;font-family:inherit}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  label{font-size:12px;color:#3d4a42}
+  #preview{display:none;background:#fff8e1;border:1px solid #e6c860;border-radius:12px;padding:10px;margin-top:8px;white-space:pre-wrap;line-height:1.5}
+  .chip{background:#e3f2e9;color:#0b5a34;border:1px solid #b9d8c4;flex:1 1 45%}
 </style>
 </head>
 <body>
 <h2>مساعد أحمد الذكي</h2>
-<small>المخ: Gemini Flash Lite أساسي (500 طلب/يوم). المفتاح يتحفظ على جهازك بس.</small>
-<p><input type="password" id="key" placeholder="الصق مفتاح Gemini API هنا مرة واحدة"/></p>
-<p><label><input type="checkbox" id="strong"/> الموديل القوي 3.6 Flash (20 طلب/يوم بس، للأسئلة الصعبة)</label></p>
+<small>Flash Lite أساسي (500/يوم). المفتاح على جهازك بس.</small>
+<p style="margin:8px 0"><input type="password" id="key" placeholder="الصق مفتاح Gemini API هنا مرة واحدة"/></p>
+<div class="grid2">
+  <label><input type="checkbox" id="strong"/> الموديل القوي 3.6 (20/يوم)</label>
+  <select id="scope">
+    <option value="selection">السياق: التحديد</option>
+    <option value="sheet">السياق: الشيت كله</option>
+    <option value="none">من غير سياق</option>
+  </select>
+</div>
 <div id="chat"></div>
-<textarea id="prompt" rows="3" placeholder="اكتب طلبك... مثال: احسب التباين بين الميزانية والفعلي في التحديد"></textarea>
+<div id="preview"></div>
+<textarea id="prompt" rows="3" placeholder="اكتب طلبك... مثال: اعمل جدول تباين من البيانات دي وحط رسم بياني"></textarea>
 <div class="row">
-  <button id="ask">اسأل عن التحديد</button>
-  <button id="formula" class="secondary">ولّد صيغة</button>
-  <button id="edit" class="secondary">عدّل الخلايا</button>
+  <button id="ask">اسأل</button>
+  <button id="agent">نفّذ الطلب</button>
+  <button id="formula" class="secondary">صيغة وادخلها</button>
+</div>
+<div class="row">
+  <button id="table" class="secondary">أنشئ جدول/بيانات</button>
+  <button id="chart" class="secondary">رسم بياني</button>
+  <button id="format" class="secondary">نسّق ونظّف</button>
+</div>
+<div class="row">
   <button id="variance" class="secondary">فحص تباين</button>
+  <button id="explain" class="secondary">اشرح الصيغة</button>
+  <button id="errors" class="secondary">افحص الأخطاء</button>
+</div>
+<div class="row">
+  <button class="chip" data-q="لخّص البيانات دي في نقاط وقولي أهم 3 ملاحظات">لخّص البيانات</button>
+  <button class="chip" data-q="راجع الأرقام دي وقولي أي قيمة شاذة أو مش منطقية وليه">راجع الأرقام</button>
 </div>
 <script src="taskpane.js"></script>
 </body>
