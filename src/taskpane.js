@@ -66,6 +66,10 @@ Office.onReady(() => {
     if (!v) { if (announce) log("حط المفتاح الأول وبعدين دوس احفظ.", "err"); return; }
     localStorage.setItem("gemini_key", v);
     try {
+      Office.context.document.settings.set("gemini_key", v);
+      Office.context.document.settings.saveAsync(() => {});
+    } catch (e) {}
+    try {
       Office.context.roamingSettings.set("gemini_key", v);
       Office.context.roamingSettings.saveAsync((r) => {
         showKeyStatus();
@@ -78,8 +82,13 @@ Office.onReady(() => {
   let savedKey = localStorage.getItem("gemini_key") || "";
   try {
     const roam = Office.context.roamingSettings.get("gemini_key");
-    if (!savedKey && roam) { savedKey = roam; localStorage.setItem("gemini_key", roam); }
+    if (!savedKey && roam) savedKey = roam;
   } catch (e) {}
+  try {
+    const doc = Office.context.document.settings.get("gemini_key");
+    if (!savedKey && doc) savedKey = doc;
+  } catch (e) {}
+  if (savedKey) localStorage.setItem("gemini_key", savedKey);
   keyInput.value = savedKey;
   showKeyStatus();
   ["input", "change", "paste", "blur"].forEach(ev =>
