@@ -105,6 +105,16 @@ Office.onReady(() => {
     try { await navigator.clipboard.writeText(lastAnswer); log("اتنسخ آخر رد ✅"); }
     catch (err) { log("النسخ مش متاح هنا: " + err.message, "err"); }
   };
+
+  document.getElementById("askFloyd").onclick = async (e) => {
+    e.preventDefault();
+    const q = document.getElementById("q").value.trim();
+    let ctx = "";
+    try { ctx = await readContext(); } catch (err) {}
+    const pkg = "شيّك معايا يا Floyd على شغل Costed ده:\n\nطلبي: " + (q || "(من غير طلب مكتوب)") + "\n\nآخر رد من Costed:\n" + (lastAnswer || "(لسه مفيش)") + "\n\nبيانات الشيت:\n" + String(ctx).slice(0, 6000);
+    try { await navigator.clipboard.writeText(pkg); log("اتجهزت حزمة التشيك واتنسخت ✅ الصقها عند Floyd في الشات وهيشيك عليها على طول."); }
+    catch (err) { log("معرفتش أنسخ: " + err.message); }
+  };
   document.getElementById("copyUsage").onclick = async (e) => {
     e.preventDefault();
     const u = usageData();
