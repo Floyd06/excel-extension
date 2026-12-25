@@ -64,6 +64,9 @@ Office.onReady(() => {
   const standing = document.getElementById("standing");
   standing.value = localStorage.getItem("gemini_standing") || "";
   standing.addEventListener("change", () => localStorage.setItem("gemini_standing", standing.value.trim()));
+  const memoryEl = document.getElementById("memory");
+  memoryEl.value = localStorage.getItem("costed_memory") || "";
+  memoryEl.addEventListener("input", () => localStorage.setItem("costed_memory", memoryEl.value.trim()));
   const skill = document.getElementById("skill");
   skill.value = localStorage.getItem("gemini_skill") || "";
   skill.addEventListener("change", () => localStorage.setItem("gemini_skill", skill.value));
@@ -75,7 +78,12 @@ Office.onReady(() => {
   fileInput.onchange = async () => {
     const f = fileInput.files[0];
     if (!f) return;
-    if (f.type === "application/pdf") {
+    if (/\.xlsx?$/i.test(f.name) && window.XLSX) {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+      const parts = wb.SheetNames.slice(0, 10).map(n =>
+        "Sheet " + n + ": " + JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }).slice(0, 500)));
+      attachedFile = { name: f.name, text: parts.join("\n\n").slice(0, 120000) };
+    } else if (f.type === "application/pdf") {
       const buf = await f.arrayBuffer();
       let bin = ""; const bytes = new Uint8Array(buf);
       for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -197,10 +205,10 @@ async function readContext() {
         used.load(["address", "values", "formulas", "rowCount", "columnCount", "isNullObject"]);
         await ctx.sync();
         if (used.isNullObject) { parts.push("Sheet " + ws.name + ": empty"); continue; }
-        const vals = used.values.slice(0, 100).map(r => r.slice(0, 15));
+        const vals = used.values.slice(0, 500).map(r => r.slice(0, 30));
         parts.push("Sheet: " + ws.name + " Range: " + used.address +
           " (" + used.rowCount + "x" + used.columnCount + ")\nValues: " + JSON.stringify(vals) +
-          "\nFormulas: " + JSON.stringify(used.formulas.slice(0, 100).map(r => r.slice(0, 15))));
+          "\nFormulas: " + JSON.stringify(used.formulas.slice(0, 500).map(r => r.slice(0, 30))));
       }
       return parts.join("\n\n");
     });
@@ -219,7 +227,7 @@ async function readContext() {
       range.load(["address", "values", "formulas", "rowCount", "columnCount"]);
       await ctx.sync();
     }
-    const MAXR = 200, MAXC = 20;
+    const MAXR = 500, MAXC = 30;
     const vals = range.values.slice(0, MAXR).map(r => r.slice(0, MAXC));
     const truncated = range.rowCount > MAXR || range.columnCount > MAXC;
     return "Sheet: " + sheet.name + "\nRange: " + range.address +
@@ -251,6 +259,8 @@ async function askGemini(systemPrompt, userPrompt) {
     ipc: "Skill: IPC audit. Check quantities x rates, cumulative vs previous, deductions, retention, advance recovery. Flag any mismatch with cell refs.",
     fidic: "Skill: FIDIC Red Book 1999/2017, variations, claims, EOT. Cite clause numbers, distinguish entitlement from quantum."
   };
+  const mem = (localStorage.getItem("costed_memory") || "").trim();
+  if (mem) systemPrompt += "\nProject memory (always apply): " + mem;
   const skill = SKILLS[localStorage.getItem("gemini_skill")];
   if (skill) systemPrompt += "\n" + skill;
   const contents = history.slice(-8).map(h => ({ role: h.role, parts: [{ text: h.text }] }));
@@ -348,6 +358,8 @@ const SYSTEM_AGENT = [
   '{"type":"findReplace","find":"old","replace":"new"}  // whole active sheet values',
   '{"type":"renameSheet","name":"New Name"} / {"type":"borders","range":"A1:D10"} / {"type":"columnWidth","range":"A:D","width":18}',
   '{"type":"printSetup","orientation":"landscape","fitToPage":true} / {"type":"mergeCenter","range":"A1:D1"}  // center across selection',
+  '{"type":"duplicateSheet","name":"Scenario"} / {"type":"cleanData","range":"A1:D100"}  // trim spaces, text-numbers to numbers',
+  '{"type":"printArea","range":"A1:F50","titleRows":"1:1"}',
   "Rules: use real addresses from the data given. Prefer formulas over hard values for totals/variance.",
   "You can do EVERYTHING: beautify, rebuild tables, charts, pivots, clean, search the data, audit, summarize, restructure. Combine many actions in one reply when needed. Search all provided sheets for the requested item and cite its cell.",
   "Center Across Selection instead of merged cells. Never delete data unless explicitly asked.",
@@ -473,6 +485,23 @@ async function applyActions(actions) {
       } else if (a.type === "mergeCenter") {
         const r = sheet.getRange(a.range);
         r.format.horizontalAlignment = "CenterAcrossSelection";
+      } else if (a.type === "duplicateSheet") {
+        const copy = sheet.copy("After", sheet);
+        if (a.name) { try { copy.name = String(a.name).slice(0, 31); } catch (e) {} }
+        copy.activate();
+      } else if (a.type === "cleanData") {
+        const r = sheet.getRange(a.range);
+        r.load("values"); await ctx.sync();
+        r.values = r.values.map(row => row.map(v => {
+          if (typeof v !== "string") return v;
+          const t = v.trim().replace(/\s+/g, " ");
+          const n = Number(t.replace(/,/g, ""));
+          return t !== "" && !isNaN(n) && /^[\d,.-]+$/.test(t) ? n : t;
+        }));
+      } else if (a.type === "printArea") {
+        sheet.pageSetup.printArea = a.range;
+        if (a.titleRows) sheet.pageSetup.printTitleRows = a.titleRows;
+        sheet.pageSetup.fitToPage = true; sheet.pageSetup.fitToWidth = 1; sheet.pageSetup.fitToHeight = 0;
       } else if (a.type === "pivot") {
         if (!sheet.pivotTables || !sheet.pivotTables.add)
           throw new Error("نسخة Excel دي مش بتدعم إنشاء Pivot من الإضافة");
@@ -514,7 +543,7 @@ function describeActions(actions) {
     filter: "فلتر", conditional: "تنسيق شرطي", dropdown: "قائمة منسدلة", pivot: "Pivot Table",
     insertRows: "إدراج صفوف", deleteRows: "حذف صفوف", insertCols: "إدراج أعمدة", deleteCols: "حذف أعمدة",
     removeDuplicates: "إزالة تكرار", findReplace: "بحث واستبدال", renameSheet: "إعادة تسمية شيت",
-    borders: "حدود", columnWidth: "عرض أعمدة", printSetup: "إعداد طباعة", mergeCenter: "توسيط عنوان" };
+    borders: "حدود", columnWidth: "عرض أعمدة", printSetup: "إعداد طباعة", mergeCenter: "توسيط عنوان", duplicateSheet: "نسخ الشيت", cleanData: "تنظيف بيانات", printArea: "منطقة طباعة" };
   return actions.map((a, i) => (i + 1) + ". " + (names[a.type] || a.type) +
     (a.range ? " على " + a.range : "") + (a.dataRange ? " من " + a.dataRange : "") +
     (a.name ? " باسم " + a.name : "") + (a.title ? " بعنوان " + a.title : "")).join("\n");
@@ -551,7 +580,14 @@ const SYSTEM_UNIFIED = SYSTEM_AGENT +
   "\nOVERRIDE the reply shape: return {\"reply\":\"your Arabic answer or summary\",\"actions\":[...]} instead of note." +
   "\nDecide yourself: if it is a question/explanation/audit, put the full answer in reply and actions:[]." +
   "\nIf it asks to change/build/format/chart the sheet, put a short summary in reply and the actions to execute." +
-  "\nCite cells like [B2] in reply. Numbers tagged [VERIFIED]/[ESTIMATE].";
+  "\nCite cells like [B2] in reply. Numbers tagged [VERIFIED]/[ESTIMATE]." +
+  "\nIf the request is ambiguous or missing a key input, ask ONE clarifying question in reply with actions:[] instead of guessing." +
+  "\nFor big multi-step work, start reply with a short numbered plan, then the actions." +
+  "\nIndependently recompute totals from raw rows and flag any mismatch with stated totals (size + effect)." +
+  "\nIf an attached file is provided and user asks compare, diff it against the sheet cell by cell: added/removed/changed with addresses." +
+  "\nFor report requests, create a formatted report sheet (newSheet + format + borders + totals formulas)." +
+  "\nFor what-if scenarios, duplicate the sheet first (duplicateSheet) and apply changes only on the copy, then summarize impact." +
+  "\nYou may include \"memory\":\"one durable project rule learned\" in JSON when user states a standing rule; else omit.";
 
 async function runUnified() {
   const promptEl = document.getElementById("prompt");
@@ -573,6 +609,14 @@ async function runUnified() {
       parsed = JSON.parse(clean.slice(clean.indexOf("{"), clean.lastIndexOf("}") + 1));
     } catch (e) { /* plain text */ }
     if (parsed && (parsed.reply !== undefined || parsed.actions)) {
+      if (parsed.memory) {
+        const old = localStorage.getItem("costed_memory") || "";
+        if (!old.includes(parsed.memory)) {
+          localStorage.setItem("costed_memory", (old + "\n" + parsed.memory).trim());
+          const me = document.getElementById("memory"); if (me) me.value = localStorage.getItem("costed_memory");
+          log("🧠 اتحفظ في ذاكرة المشروع: " + parsed.memory);
+        }
+      }
       if (parsed.reply) log(parsed.reply);
       if (parsed.actions && parsed.actions.length) showPreview(parsed.reply || "", parsed.actions);
     } else {

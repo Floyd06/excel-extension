@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Costed</title>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
   *{box-sizing:border-box}
   body{font-family:Segoe UI,Tahoma,sans-serif;margin:0;padding:14px;background:#f2f7f4;color:#16241b;font-size:13.5px}
@@ -59,7 +60,7 @@
   <button id="attach" class="mic" style="background:#3d4a42" title="ارفق ملف يقراه مع الشيت">📎</button>
   <button id="send" class="send" title="ابعت">➤</button>
 </div>
-<input type="file" id="file" accept=".csv,.txt,.md,.json,.pdf" style="display:none"/>
+<input type="file" id="file" accept=".csv,.txt,.md,.json,.pdf,.xlsx,.xls" style="display:none"/>
 <div class="hint" id="filehint"></div>
 <div style="display:flex;gap:14px;justify-content:center;margin-top:6px">
   <a href="#" id="stopReq" style="color:#b3261e;font-size:12px;display:none">⏹ وقّف الطلب</a>
@@ -80,6 +81,7 @@
       <option value="none">من غير ما يقرأ حاجة</option>
     </select>
   </label>
+  <textarea id="memory" rows="2" placeholder="ذاكرة المشروع: قواعد ثابتة يفتكرها دايمًا (مقاولين، نسب خصم، طريقة شغلك)" style="width:100%;padding:9px;border-radius:10px;border:1px solid #c4d2c9;font-family:inherit;margin-top:8px"></textarea>
   <input type="text" id="standing" placeholder="تعليمات ثابتة: مثال الأرقام بفواصل آلاف دايمًا"/>
   <label>مهارة جاهزة
     <select id="skill">
