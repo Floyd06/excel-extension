@@ -8,7 +8,6 @@ const MODEL_STRONG = "gemini-3.6-flash";
 const history = []; // {role, text} multi-turn, capped
 let pendingActions = null;
 let attachedFile = null;
-        lastAnswer = text;
 let abortCtl = null;
 let lastAnswer = "";
 let lastPrompt = ""; // {name, text} or {name, base64, mime}
@@ -54,6 +53,7 @@ function endpoint() {
   return "https://generativelanguage.googleapis.com/v1beta/models/" + currentModel() + ":generateContent";
 }
 
+window.addEventListener("error", (e) => { try { log("خطأ في الواجهة: " + e.message, "err"); } catch(_){} });
 Office.onReady(() => {
   const keyInput = document.getElementById("key");
   const keyStatus = document.getElementById("keyStatus");
@@ -357,6 +357,8 @@ async function askGemini(systemPrompt, userPrompt) {
   if (langPref === "ar") systemPrompt += "\nAlways reply in Egyptian Arabic.";
   if (langPref === "en") systemPrompt += "\nAlways reply in English.";
   const mem = (localStorage.getItem("costed_memory") || "").trim();
+  const hist = (localStorage.getItem("costed_edit_history") || "").trim();
+  if (hist) systemPrompt += "\nAhmed's past edits/requests in Costed (learn his style, apply same preferences):\n" + hist.split("\n").slice(-30).join("\n");
   if (mem) systemPrompt += "\nProject memory (always apply): " + mem;
   const skill = SKILLS[localStorage.getItem("gemini_skill")];
   if (skill) systemPrompt += "\n" + skill;
@@ -410,7 +412,6 @@ async function askGemini(systemPrompt, userPrompt) {
         history.push({ role: "user", text: userPrompt.slice(0, 2000) });
         history.push({ role: "model", text: text.slice(0, 4000) });
         attachedFile = null;
-        lastAnswer = text;
         const fh = document.getElementById("filehint"); if (fh) fh.textContent = "";
         return text;
       }
@@ -712,7 +713,7 @@ const SYSTEM_UNIFIED = SYSTEM_AGENT +
   "\nIf an attached file is provided and user asks compare, diff it against the sheet cell by cell: added/removed/changed with addresses." +
   "\nFor report requests, create a formatted report sheet (newSheet + format + borders + totals formulas)." +
   "\nFor what-if scenarios, duplicate the sheet first (duplicateSheet) and apply changes only on the copy, then summarize impact." +
-  "\nYou may include \"memory\":\"one durable project rule learned\" in JSON when user states a standing rule; else omit." +
+  "\nMEMORY: whenever Ahmed gives a preference, correction, standing rule, format choice, or repeated instruction (e.g. always/never/من دلوقتي/دايمًا), you MUST include \"memory\":\"short rule in Arabic\" in JSON so it is saved permanently and applied automatically in every future request without him repeating it. Also include memory when he corrects your output. Omit only for one-off tasks with no lasting preference." +
   "\nPROFESSIONAL DESIGN STANDARD for any beautify/report/dashboard/table request: title band merged-centered (mergeCenter) dark green fill white bold 14pt, subtitle with date/source, header row dark fill white bold centered wrap, banded rows (white / very light green), thin borders everywhere, totals row bold with top double border and light fill, money #,##0.00, percent 0.0%, dates yyyy-mm-dd, column widths fitted, freeze panes under header, autofilter, print area + fit to width + title rows. KPI cards: label small grey, value huge bold in bordered filled cell. Charts: clear title, data labels, one accent color. Never leave a raw unformatted dump." +
   "\nDATA EXTRACTION: when user asks to extract/pull/summarize data, build a clean summary sheet with live formulas referencing source (SUMIFS/COUNTIFS/INDEX-MATCH/XLOOKUP) not hard-coded values, sorted logically, with totals and a one-line insight in reply." +
   "\nACCURACY PROTOCOL: before answering, silently re-check every number against the raw rows, recompute totals a second way, verify each cited cell exists in context, and state confidence. If data is truncated or missing, say exactly what you could not see instead of guessing. For reviews, list findings as: cell, stated value, recomputed value, difference, effect. Never round money silently." +
@@ -724,6 +725,9 @@ async function runUnified() {
   if (!prompt) return;
   log(prompt, "me");
   lastPrompt = prompt;
+  try { const h = (localStorage.getItem("costed_edit_history") || "").split("\n").filter(Boolean);
+    h.push(new Date().toISOString().slice(0,10) + " طلب: " + prompt.slice(0,200));
+    localStorage.setItem("costed_edit_history", h.slice(-100).join("\n")); } catch(e){}
   promptEl.value = "";
   const busy = log("⏳ بيفكر وبيقرأ الشيت…");
   try {
