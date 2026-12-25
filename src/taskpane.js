@@ -96,6 +96,13 @@ Office.onReady(() => {
     try { await navigator.clipboard.writeText(lastAnswer); log("اتنسخ آخر رد ✅"); }
     catch (err) { log("النسخ مش متاح هنا: " + err.message, "err"); }
   };
+  document.getElementById("copyUsage").onclick = async (e) => {
+    e.preventDefault();
+    const u = usageData();
+    const txt = JSON.stringify({ date: new Date().toISOString().slice(0,10), liteReq: u.lite.req, liteTok: u.lite.tok, strongReq: u.strong.req, strongTok: u.strong.tok });
+    try { await navigator.clipboard.writeText(txt); log("اتنسخ الاستخدام، الصقه في Space التوكنز ✅"); }
+    catch (err) { log(txt); }
+  };
   document.getElementById("regen").onclick = (e) => {
     e.preventDefault();
     if (!lastPrompt) { log("مفيش طلب سابق."); return; }
@@ -699,6 +706,7 @@ const SYSTEM_UNIFIED = SYSTEM_AGENT +
   "\nYou may include \"memory\":\"one durable project rule learned\" in JSON when user states a standing rule; else omit." +
   "\nPROFESSIONAL DESIGN STANDARD for any beautify/report/dashboard/table request: title band merged-centered (mergeCenter) dark green fill white bold 14pt, subtitle with date/source, header row dark fill white bold centered wrap, banded rows (white / very light green), thin borders everywhere, totals row bold with top double border and light fill, money #,##0.00, percent 0.0%, dates yyyy-mm-dd, column widths fitted, freeze panes under header, autofilter, print area + fit to width + title rows. KPI cards: label small grey, value huge bold in bordered filled cell. Charts: clear title, data labels, one accent color. Never leave a raw unformatted dump." +
   "\nDATA EXTRACTION: when user asks to extract/pull/summarize data, build a clean summary sheet with live formulas referencing source (SUMIFS/COUNTIFS/INDEX-MATCH/XLOOKUP) not hard-coded values, sorted logically, with totals and a one-line insight in reply." +
+  "\nACCURACY PROTOCOL: before answering, silently re-check every number against the raw rows, recompute totals a second way, verify each cited cell exists in context, and state confidence. If data is truncated or missing, say exactly what you could not see instead of guessing. For reviews, list findings as: cell, stated value, recomputed value, difference, effect. Never round money silently." +
   "\nEDITING: preserve existing formulas and formatting unless asked; change only what was requested; show before/after values in reply for key cells.";
 
 async function runUnified() {

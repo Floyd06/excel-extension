@@ -38,7 +38,7 @@
   .setgroup{margin-top:14px;font-weight:700;color:#0b5a34;font-size:12.5px;border-bottom:1px solid #dce7df;padding-bottom:4px}
   body.dark .setgroup{color:#7fd6a4;border-color:#33463a}
   .hint{color:#7a8a7f;font-size:11.5px;margin-top:8px;text-align:center}
-  body.dark{background:#101713;color:#e6efe9}
+  body.dark{background:linear-gradient(160deg,#0c1510,#101d16 55%,#0d1a24);color:#e6efe9}
   body.dark #usage{background:#1a241e;color:#e6efe9;border-color:#33463a} body.dark #usageDetail{color:#a9bdb0}
   body.dark #chat,body.dark details,body.dark textarea,body.dark .chip{background:#1a241e;color:#e6efe9;border-color:#33463a}
   body.dark .ai{background:#232f28} body.dark .me{background:#14532d}
@@ -73,7 +73,7 @@
 </head>
 <body>
 <header>
-  <div class="logo">C</div>
+  <div class="logo" style="position:relative">C<span style="position:absolute;right:-6px;bottom:-6px;background:#f5b731;color:#5a3a00;border:2px solid #fff;border-radius:50%;width:19px;height:19px;font-size:12px;display:flex;align-items:center;justify-content:center;font-weight:800">$</span></div>
   <div>
     <h2>Costed — مساعد الكوست بتاعك</h2>
     <small>اكتب أو اتكلم، وهو يفهم وينفذ · <span id="counter"></span></small>
@@ -105,6 +105,7 @@
 <div style="display:flex;gap:14px;justify-content:center;margin-top:6px">
   <a href="#" id="stopReq" style="color:#b3261e;font-size:12px;display:none">⏹ وقّف الطلب</a>
   <a href="#" id="copyLast" style="color:#0b5a34;font-size:12px">نسخ آخر رد</a>
+  <a href="#" id="copyUsage" style="color:#0b5a34;font-size:12px">نسخ الاستخدام</a>
   <a href="#" id="regen" style="color:#0b5a34;font-size:12px">إعادة آخر طلب</a>
 </div>
 
@@ -174,7 +175,7 @@
   </div>
 </details>
 
-<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 17</div>
-<script src="taskpane.js?v=17"></script>
+<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 18</div>
+<script src="taskpane.js?v=18"></script>
 </body>
 </html>
