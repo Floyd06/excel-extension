@@ -1,4 +1,4 @@
-/* Ahmed AI Assistant v2 — Excel task pane
+/* Costed v2 — Excel task pane
    Brain: Gemini free API direct from pane. Key in localStorage only, never hardcoded.
    Default gemini-3.5-flash-lite (500 RPD), toggle gemini-3.6-flash (20 RPD).
    Agent mode: Gemini returns JSON actions; user previews, then applies. */
@@ -7,7 +7,22 @@ const MODEL_LITE = "gemini-3.5-flash-lite";
 const MODEL_STRONG = "gemini-3.6-flash";
 const history = []; // {role, text} multi-turn, capped
 let pendingActions = null;
+let attachedFile = null; // {name, text} or {name, base64, mime}
 
+function updateCounter() {
+  const today = new Date().toDateString();
+  const c = JSON.parse(localStorage.getItem("gemini_counter") || "{}");
+  const n = c.day === today ? c.n : 0;
+  const el = document.getElementById("counter");
+  if (el) el.textContent = "طلبات النهاردة: " + n;
+}
+function bumpCounter() {
+  const today = new Date().toDateString();
+  const c = JSON.parse(localStorage.getItem("gemini_counter") || "{}");
+  const n = (c.day === today ? c.n : 0) + 1;
+  localStorage.setItem("gemini_counter", JSON.stringify({ day: today, n }));
+  updateCounter();
+}
 function currentModel() {
   return localStorage.getItem("gemini_strong") === "1" ? MODEL_STRONG : MODEL_LITE;
 }
@@ -18,25 +33,122 @@ function endpoint() {
 Office.onReady(() => {
   const keyInput = document.getElementById("key");
   keyInput.value = localStorage.getItem("gemini_key") || "";
-  keyInput.addEventListener("change", () => localStorage.setItem("gemini_key", keyInput.value.trim()));
+  keyInput.addEventListener("input", () => localStorage.setItem("gemini_key", keyInput.value.trim()));
   const strong = document.getElementById("strong");
   strong.checked = localStorage.getItem("gemini_strong") === "1";
   strong.addEventListener("change", () => localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"));
-  const bind = (id, mode) => document.getElementById(id).onclick = () => run(mode);
-  bind("ask", "ask"); bind("agent", "agent"); bind("formula", "formula");
-  bind("table", "table"); bind("chart", "chart"); bind("format", "format");
-  bind("variance", "variance"); bind("explain", "explain"); bind("errors", "errors");
-  document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
-    document.getElementById("prompt").value = c.dataset.q; run("ask");
+  document.getElementById("send").onclick = () => runUnified();
+  document.getElementById("prompt").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runUnified(); }
   });
-  log("جاهز. حدّد خلايا، اكتب طلبك، ودوس الزر المناسب. «نفّذ الطلب» بيعدّل الشيت فعلًا بعد معاينة منك.");
+  document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+    document.getElementById("prompt").value = c.dataset.q; runUnified();
+  });
+  document.getElementById("mic").onclick = voiceRun;
+  const standing = document.getElementById("standing");
+  standing.value = localStorage.getItem("gemini_standing") || "";
+  standing.addEventListener("change", () => localStorage.setItem("gemini_standing", standing.value.trim()));
+  const skill = document.getElementById("skill");
+  skill.value = localStorage.getItem("gemini_skill") || "";
+  skill.addEventListener("change", () => localStorage.setItem("gemini_skill", skill.value));
+  const web = document.getElementById("web");
+  web.checked = localStorage.getItem("gemini_web") === "1";
+  web.addEventListener("change", () => localStorage.setItem("gemini_web", web.checked ? "1" : "0"));
+  const fileInput = document.getElementById("file");
+  document.getElementById("attach").onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const f = fileInput.files[0];
+    if (!f) return;
+    if (f.type === "application/pdf") {
+      const buf = await f.arrayBuffer();
+      let bin = ""; const bytes = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      attachedFile = { name: f.name, base64: btoa(bin), mime: "application/pdf" };
+    } else {
+      attachedFile = { name: f.name, text: (await f.text()).slice(0, 60000) };
+    }
+    document.getElementById("filehint").textContent = "📎 مرفق: " + f.name + " (هيتقرأ مع طلبك الجاي)";
+    log("اترفق ملف: " + f.name + ". اكتب طلبك عنه.");
+  };
+  document.getElementById("test").onclick = async () => {
+    const busy = log("بيختبر الاتصال بـ " + currentModel() + "…");
+    try {
+      const r = await askGemini("Reply with one short Arabic sentence.", "قول: الاتصال شغال");
+      log("✅ " + r);
+    } catch (e) { log("❌ " + e.message, "err"); }
+    finally { busy.remove(); }
+  };
+  document.getElementById("clearChat").onclick = () => {
+    history.length = 0;
+    document.getElementById("chat").innerHTML = "";
+    log("اتمسحت المحادثة، نبدأ من جديد.");
+  };
+  const darkBtn = document.getElementById("dark");
+  if (localStorage.getItem("gemini_dark") === "1") document.body.classList.add("dark");
+  darkBtn.onclick = () => {
+    document.body.classList.toggle("dark");
+    localStorage.setItem("gemini_dark", document.body.classList.contains("dark") ? "1" : "0");
+  };
+  updateCounter();
+  log("أهلًا يا أحمد 👋 حدّد خلايا واكتب أو اتكلم، وأنا أفهم ده سؤال ولا تنفيذ. أي تعديل هعرضه عليك الأول قبل ما يتنفذ.");
 });
+
+/* ---------- voice input (Arabic) ---------- */
+function voiceRun() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { log("المتصفح اللي شغال بيه Excel مش بيدعم التعرف على الصوت. جرّب تحديث Office أو اكتب الطلب.", "err"); return; }
+  const rec = new SR();
+  rec.lang = "ar-EG";
+  rec.interimResults = true;
+  const btn = document.getElementById("mic");
+  btn.textContent = "🔴";
+  btn.disabled = true;
+  let finalText = "";
+  rec.onresult = (e) => {
+    let interim = "";
+    for (const r of e.results) {
+      if (r.isFinal) finalText += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    document.getElementById("prompt").value = finalText + interim;
+  };
+  rec.onerror = (e) => {
+    log("خطأ في المايك: " + e.error + (e.error === "not-allowed" ? " — اسمح للمايك من إعدادات Windows/Excel" : ""), "err");
+  };
+  rec.onend = () => {
+    btn.textContent = "🎤";
+    btn.disabled = false;
+    const text = document.getElementById("prompt").value.trim();
+    if (text) { runUnified(); }
+  };
+  rec.start();
+}
 
 function log(text, cls) {
   const chat = document.getElementById("chat");
   const div = document.createElement("div");
   div.className = "msg " + (cls || "ai");
   div.textContent = text;
+  // clickable cell citations like [B2] or [Sheet1!C42]
+  const refs = [...new Set((text.match(/\[([A-Za-z0-9_ ]+!)?\$?[A-Z]{1,3}\$?\d+\]/g) || [])
+    .map(s => s.slice(1, -1)))];
+  for (const ref of refs.slice(0, 8)) {
+    const b = document.createElement("button");
+    b.textContent = "↗ " + ref;
+    b.className = "chip";
+    b.style.margin = "4px 2px 0";
+    b.onclick = () => Excel.run(async (ctx) => {
+      const parts = ref.split("!");
+      const ws = parts.length > 1
+        ? ctx.workbook.worksheets.getItem(parts[0].trim())
+        : ctx.workbook.worksheets.getActiveWorksheet();
+      ws.activate();
+      ws.getRange(parts[parts.length - 1]).select();
+      await ctx.sync();
+    }).catch(e => log("معرفش أوصل لـ " + ref + ": " + e.message, "err"));
+    div.appendChild(document.createElement("br"));
+    div.appendChild(b);
+  }
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
   return div;
@@ -46,15 +158,39 @@ function log(text, cls) {
 async function readContext() {
   const scope = document.getElementById("scope").value;
   if (scope === "none") return "";
+  if (scope === "workbook") {
+    return Excel.run(async (ctx) => {
+      const sheets = ctx.workbook.worksheets;
+      sheets.load("items/name");
+      await ctx.sync();
+      const parts = [];
+      for (const ws of sheets.items.slice(0, 10)) {
+        const used = ws.getUsedRangeOrNullObject();
+        used.load(["address", "values", "formulas", "rowCount", "columnCount", "isNullObject"]);
+        await ctx.sync();
+        if (used.isNullObject) { parts.push("Sheet " + ws.name + ": empty"); continue; }
+        const vals = used.values.slice(0, 100).map(r => r.slice(0, 15));
+        parts.push("Sheet: " + ws.name + " Range: " + used.address +
+          " (" + used.rowCount + "x" + used.columnCount + ")\nValues: " + JSON.stringify(vals) +
+          "\nFormulas: " + JSON.stringify(used.formulas.slice(0, 100).map(r => r.slice(0, 15))));
+      }
+      return parts.join("\n\n");
+    });
+  }
   return Excel.run(async (ctx) => {
     const sheet = ctx.workbook.worksheets.getActiveWorksheet();
     sheet.load("name");
     let range;
-    if (scope === "sheet") range = sheet.getUsedRangeOrNullObject();
-    else range = ctx.workbook.getSelectedRange();
-    range.load(["address", "values", "formulas", "rowCount", "columnCount", "isNullObject"]);
-    await ctx.sync();
-    if (range.isNullObject) return "Sheet " + sheet.name + " is empty.";
+    if (scope === "sheet") {
+      range = sheet.getUsedRangeOrNullObject();
+      range.load(["address", "values", "formulas", "rowCount", "columnCount", "isNullObject"]);
+      await ctx.sync();
+      if (range.isNullObject) return "Sheet " + sheet.name + " is empty.";
+    } else {
+      range = ctx.workbook.getSelectedRange();
+      range.load(["address", "values", "formulas", "rowCount", "columnCount"]);
+      await ctx.sync();
+    }
     const MAXR = 200, MAXC = 20;
     const vals = range.values.slice(0, MAXR).map(r => r.slice(0, MAXC));
     const truncated = range.rowCount > MAXR || range.columnCount > MAXC;
@@ -77,35 +213,80 @@ async function selectedAddress() {
 
 /* ---------- Gemini ---------- */
 async function askGemini(systemPrompt, userPrompt) {
-  const key = (localStorage.getItem("gemini_key") || "").trim();
-  if (!key) throw new Error("حط مفتاح Gemini API الأول في الخانة اللي فوق.");
+  const key = ((document.getElementById("key")||{}).value || localStorage.getItem("gemini_key") || "").trim();
+  if (key) localStorage.setItem("gemini_key", key);
+  if (!key) throw new Error("حط مفتاح Gemini API الأول: افتح ⚙️ الإعدادات تحت والصقه هناك.");
+  const standing = (localStorage.getItem("gemini_standing") || "").trim();
+  if (standing) systemPrompt += "\nStanding instructions from Ahmed (always follow): " + standing;
+  const SKILLS = {
+    cost: "Skill: cost control. BOQ unit-rate analysis, EVM (CPI/SPI/EAC), variance drivers, S-curves. Flag cost overruns with size and effect.",
+    ipc: "Skill: IPC audit. Check quantities x rates, cumulative vs previous, deductions, retention, advance recovery. Flag any mismatch with cell refs.",
+    fidic: "Skill: FIDIC Red Book 1999/2017, variations, claims, EOT. Cite clause numbers, distinguish entitlement from quantum."
+  };
+  const skill = SKILLS[localStorage.getItem("gemini_skill")];
+  if (skill) systemPrompt += "\n" + skill;
   const contents = history.slice(-8).map(h => ({ role: h.role, parts: [{ text: h.text }] }));
-  contents.push({ role: "user", parts: [{ text: userPrompt }] });
-  const res = await fetch(endpoint(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
+  const parts = [{ text: userPrompt }];
+  if (attachedFile) {
+    if (attachedFile.base64) parts.push({ inlineData: { mimeType: attachedFile.mime, data: attachedFile.base64 } });
+    else parts.push({ text: "Attached file " + attachedFile.name + ":\n" + attachedFile.text });
+  }
+  contents.push({ role: "user", parts });
+  const body = {
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
-      generationConfig: { temperature: 0.2 }
-    })
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    if (res.status === 429) throw new Error("خلصت حصة الموديل ده النهاردة (429). جرّب الموديل التاني أو استنى لبكرة.");
-    throw new Error("Gemini error " + res.status + ": " + body.slice(0, 300));
+      generationConfig: { temperature: 0.2, maxOutputTokens: 8192,
+        responseMimeType: window.__jsonMode ? "application/json" : undefined }
+    };
+  if (localStorage.getItem("gemini_web") === "1" && !window.__jsonMode) body.tools = [{ google_search: {} }];
+  const models = [currentModel(), currentModel() === MODEL_LITE ? MODEL_STRONG : MODEL_LITE];
+  let lastErr = null;
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let res;
+      try {
+        res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify(body)
+        });
+      } catch (netErr) {
+        lastErr = new Error("مفيش اتصال بالإنترنت أو الشبكة حاجبة Gemini: " + netErr.message);
+        continue;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        const cand = (data.candidates || [])[0];
+        const text = cand && cand.content && cand.content.parts
+          ? cand.content.parts.map(p => p.text || "").join("\n").trim() : "";
+        if (!text) {
+          const reason = (data.promptFeedback && data.promptFeedback.blockReason) ||
+            (cand && cand.finishReason) || "رد فاضي";
+          throw new Error("Gemini مردش بنص (" + reason + "). جرّب تصيغ الطلب تاني.");
+        }
+        if (model !== currentModel()) log("ℹ️ الموديل الأساسي مردش، استخدمت الموديل البديل " + model);
+        bumpCounter();
+        history.push({ role: "user", text: userPrompt.slice(0, 2000) });
+        history.push({ role: "model", text: text.slice(0, 4000) });
+        attachedFile = null;
+        const fh = document.getElementById("filehint"); if (fh) fh.textContent = "";
+        return text;
+      }
+      const errBody = await res.text();
+      if (res.status === 429) { lastErr = new Error("خلصت حصة " + model + " (429)، بجرب البديل…"); break; }
+      if (res.status === 400 && body.tools) { delete body.tools; lastErr = new Error("بحث الويب مش متاح، بجرب من غيره"); continue; }
+      if (res.status === 404 || res.status === 400) { lastErr = new Error("الموديل " + model + " مش متاح (" + res.status + ")"); break; }
+      if (res.status >= 500 && attempt === 0) { lastErr = new Error("Gemini واقع مؤقتًا (" + res.status + ")"); continue; }
+      throw new Error("Gemini error " + res.status + ": " + errBody.slice(0, 300));
+    }
   }
-  const data = await res.json();
-  const text = data.candidates[0].content.parts.map(p => p.text).join("\n");
-  history.push({ role: "user", text: userPrompt.slice(0, 2000) });
-  history.push({ role: "model", text: text.slice(0, 4000) });
-  return text;
+  throw lastErr || new Error("معرفش أوصل لـ Gemini");
 }
 
 const SYSTEM_CHAT = [
   "You are an AI assistant inside Excel for a cost control engineer (BOQ, IPC, variance, FIDIC).",
   "Reply in Egyptian Arabic unless asked otherwise. Be concise and concrete.",
-  "Numbers: cite source cells, tag [VERIFIED] from sheet or [ESTIMATE] with assumption.",
+  "Numbers: cite source cells in square brackets like [B2] or [Sheet1!C42] so they are clickable, tag [VERIFIED] from sheet or [ESTIMATE] with assumption.",
   "Never invent values not in the provided data. Flag discrepancies with size and effect."
 ].join("\n");
 
@@ -123,21 +304,37 @@ const SYSTEM_AGENT = [
   '{"type":"freeze","rows":1,"cols":0}',
   '{"type":"autofit","range":"A:D"}',
   '{"type":"clear","range":"F1:H10"}',
+  '{"type":"filter","range":"A1:D10"}  // auto-filter on header row',
+  '{"type":"conditional","range":"D2:D50","operator":"greaterThan","value":10,"fill":"#FCE4E4","fontColor":"#8B1A1A"}',
+  '{"type":"dropdown","range":"E2:E50","options":["مدفوع","مستحق","متأخر"]}  // data validation list',
+  '{"type":"pivot","sourceRange":"A1:D100","destination":"F1","name":"Pivot1"}  // pivot table from source data',
+  '{"type":"insertRows","at":5,"count":2} / {"type":"deleteRows","range":"5:6"} / {"type":"insertCols","at":"C","count":1} / {"type":"deleteCols","range":"C:D"}',
+  '{"type":"removeDuplicates","range":"A1:D100","columns":[0,1]}  // 0-based columns, header kept',
+  '{"type":"findReplace","find":"old","replace":"new"}  // whole active sheet values',
+  '{"type":"renameSheet","name":"New Name"} / {"type":"borders","range":"A1:D10"} / {"type":"columnWidth","range":"A:D","width":18}',
+  '{"type":"printSetup","orientation":"landscape","fitToPage":true} / {"type":"mergeCenter","range":"A1:D1"}  // center across selection',
   "Rules: use real addresses from the data given. Prefer formulas over hard values for totals/variance.",
+  "You can do EVERYTHING: beautify, rebuild tables, charts, pivots, clean, search the data, audit, summarize, restructure. Combine many actions in one reply when needed. Search all provided sheets for the requested item and cite its cell.",
   "Center Across Selection instead of merged cells. Never delete data unless explicitly asked.",
   "If the request cannot be done with these actions, return actions:[] and explain in note (Arabic)."
 ].join("\n");
 
 /* ---------- applying actions ---------- */
 async function applyActions(actions) {
-  return Excel.run(async (ctx) => {
+  const errors = [];
+  await Excel.run(async (ctx) => {
     const sheet = ctx.workbook.worksheets.getActiveWorksheet();
     for (const a of actions) {
+      try {
       if (a.type === "setCells") {
-        const range = sheet.getRange(a.range);
-        range.load(["rowCount", "columnCount"]);
+        const anchor = sheet.getRange(a.range);
+        anchor.load(["rowIndex", "columnIndex"]);
         await ctx.sync();
-        const vals = a.values;
+        const vals = (a.values || []).map(r => Array.isArray(r) ? r : [r]);
+        if (!vals.length) continue;
+        const cols = Math.max(...vals.map(r => r.length));
+        vals.forEach(r => { while (r.length < cols) r.push(null); });
+        const range = sheet.getRangeByIndexes(anchor.rowIndex, anchor.columnIndex, vals.length, cols);
         const formulas = vals.map(row => row.map(v => (typeof v === "string" && v.startsWith("=")) ? v : null));
         const hasFormula = formulas.some(r => r.some(f => f));
         if (hasFormula) {
@@ -152,7 +349,8 @@ async function applyActions(actions) {
         }
       } else if (a.type === "addTable") {
         const table = sheet.tables.add(a.range, true);
-        if (a.name) table.name = a.name.replace(/[^A-Za-z0-9_]/g, "_");
+        if (a.name) { let n = a.name.replace(/[^A-Za-z0-9_]/g, "_"); if (/^[0-9]/.test(n)) n = "T_" + n;
+          try { table.name = n; } catch (e) { /* duplicate name, keep default */ } }
         table.style = "TableStyleMedium9";
       } else if (a.type === "addChart") {
         const types = { column: "ColumnClustered", bar: "BarClustered", line: "Line", pie: "Pie" };
@@ -164,10 +362,16 @@ async function applyActions(actions) {
         if (a.fill) range.format.fill.color = a.fill;
         if (a.fontColor) range.format.font.color = a.fontColor;
         if (a.bold !== undefined) range.format.font.bold = !!a.bold;
-        if (a.numberFormat) range.numberFormat = [[a.numberFormat]];
-        if (a.alignment) range.format.horizontalAlignment = a.alignment;
+        if (a.numberFormat) { range.load(["rowCount","columnCount"]); await ctx.sync();
+          range.numberFormat = Array.from({length: range.rowCount}, () => Array(range.columnCount).fill(a.numberFormat)); }
+        if (a.alignment) range.format.horizontalAlignment =
+          ({center:"Center",left:"Left",right:"Right",justify:"Justify"})[String(a.alignment).toLowerCase()] || "Center";
       } else if (a.type === "newSheet") {
-        const ws = ctx.workbook.worksheets.add(a.name || "AI Report");
+        let wsName = (a.name || "AI Report").slice(0, 31);
+        const existing = ctx.workbook.worksheets.getItemOrNullObject(wsName);
+        await ctx.sync();
+        if (!existing.isNullObject) wsName = (wsName.slice(0, 24) + " " + new Date().toTimeString().slice(0, 8)).slice(0, 31);
+        const ws = ctx.workbook.worksheets.add(wsName);
         if (a.values && a.values.length) {
           const rows = a.values.length, cols = Math.max(...a.values.map(r => r.length));
           const padded = a.values.map(r => r.concat(Array(cols - r.length).fill(null)));
@@ -183,20 +387,99 @@ async function applyActions(actions) {
       } else if (a.type === "sort") {
         sheet.getRange(a.range).sort.apply([{ key: a.column || 0, ascending: a.ascending !== false }], true);
       } else if (a.type === "freeze") {
-        sheet.freezePanes.freezeAt(sheet.getRangeByIndexes(a.rows || 0, a.cols || 0, 1, 1));
+        if ((a.rows || 0) + (a.cols || 0) > 0) sheet.freezePanes.freezeAt(sheet.getRangeByIndexes(a.rows || 0, a.cols || 0, 1, 1));
       } else if (a.type === "autofit") {
         sheet.getRange(a.range).format.autofitColumns();
       } else if (a.type === "clear") {
         sheet.getRange(a.range).clear();
+      } else if (a.type === "filter") {
+        sheet.autoFilter.apply(sheet.getRange(a.range));
+      } else if (a.type === "conditional") {
+        const cf = sheet.getRange(a.range).conditionalFormats.add("CellValue");
+        cf.cellValue.rule = { formula1: String(a.value), operator: a.operator || "greaterThan" };
+        if (a.fill) cf.cellValue.format.fill.color = a.fill;
+        if (a.fontColor) cf.cellValue.format.font.color = a.fontColor;
+      } else if (a.type === "dropdown") {
+        sheet.getRange(a.range).dataValidation.rule = {
+          list: { inCellDropDown: true, source: '"' + (a.options || []).map(o => String(o).replace(/,/g, "،")).join(",") + '"' }
+        };
+      } else if (a.type === "insertRows") {
+        sheet.getRange((a.at || 1) + ":" + (a.at || 1)).insert("Down");
+        if ((a.count || 1) > 1) for (let i = 1; i < a.count; i++)
+          sheet.getRange((a.at || 1) + ":" + (a.at || 1)).insert("Down");
+      } else if (a.type === "deleteRows") {
+        sheet.getRange(a.range).delete("Up");
+      } else if (a.type === "insertCols") {
+        const col = a.at || "A";
+        for (let i = 0; i < (a.count || 1); i++) sheet.getRange(col + ":" + col).insert("Right");
+      } else if (a.type === "deleteCols") {
+        sheet.getRange(a.range).delete("Left");
+      } else if (a.type === "removeDuplicates") {
+        sheet.getRange(a.range).removeDuplicates(a.columns || [0], true);
+      } else if (a.type === "findReplace") {
+        const used = sheet.getUsedRangeOrNullObject();
+        used.load(["values", "isNullObject"]);
+        await ctx.sync();
+        if (!used.isNullObject) {
+          used.values = used.values.map(row => row.map(v =>
+            typeof v === "string" ? v.split(a.find).join(a.replace) : v));
+        }
+      } else if (a.type === "renameSheet") {
+        sheet.name = String(a.name || "Sheet").slice(0, 31);
+      } else if (a.type === "borders") {
+        const r = sheet.getRange(a.range);
+        ["EdgeTop","EdgeBottom","EdgeLeft","EdgeRight","InsideHorizontal","InsideVertical"]
+          .forEach(side => { const b = r.format.borders.getItem(side); b.style = "Continuous"; b.color = "#B9D8C4"; });
+      } else if (a.type === "columnWidth") {
+        sheet.getRange(a.range).format.columnWidth = a.width || 16;
+      } else if (a.type === "printSetup") {
+        sheet.pageSetup.orientation = a.orientation === "portrait" ? "Portrait" : "Landscape";
+        if (a.fitToPage) { sheet.pageSetup.fitToPage = true; sheet.pageSetup.fitToWidth = 1; sheet.pageSetup.fitToHeight = 0; }
+      } else if (a.type === "mergeCenter") {
+        const r = sheet.getRange(a.range);
+        r.format.horizontalAlignment = "CenterAcrossSelection";
+      } else if (a.type === "pivot") {
+        if (!sheet.pivotTables || !sheet.pivotTables.add)
+          throw new Error("نسخة Excel دي مش بتدعم إنشاء Pivot من الإضافة");
+        sheet.pivotTables.add(a.name || "Pivot1", sheet.getRange(a.sourceRange),
+          sheet.getRange(a.destination || "F1"));
       }
       await ctx.sync();
+      } catch (e) { errors.push((a.type || "?") + ": " + e.message); }
     }
   });
+  if (errors.length) throw new Error("في خطوات فشلت: " + errors.join(" | "));
+}
+
+async function auditLog(actions) {
+  try {
+    await Excel.run(async (ctx) => {
+      let ws = ctx.workbook.worksheets.getItemOrNullObject("AI Log");
+      await ctx.sync();
+      if (ws.isNullObject) {
+        ws = ctx.workbook.worksheets.add("AI Log");
+        ws.getRange("A1:C1").values = [["الوقت", "الموديل", "الإجراء"]];
+        ws.getRange("A1:C1").format.font.bold = true;
+      }
+      const used = ws.getUsedRangeOrNullObject();
+      used.load("rowCount");
+      await ctx.sync();
+      const start = used.isNullObject ? 1 : used.rowCount;
+      const now = new Date().toLocaleString("ar-EG");
+      const rows = actions.map(a => [now, currentModel(), JSON.stringify(a).slice(0, 500)]);
+      ws.getRangeByIndexes(start, 0, rows.length, 3).values = rows;
+      await ctx.sync();
+    });
+  } catch (e) { /* audit log is best-effort */ }
 }
 
 function describeActions(actions) {
   const names = { setCells: "كتابة خلايا", addTable: "إنشاء جدول", addChart: "رسم بياني",
-    format: "تنسيق", newSheet: "شيت جديد", sort: "فرز", freeze: "تجميد", autofit: "ضبط عرض", clear: "مسح" };
+    format: "تنسيق", newSheet: "شيت جديد", sort: "فرز", freeze: "تجميد", autofit: "ضبط عرض", clear: "مسح",
+    filter: "فلتر", conditional: "تنسيق شرطي", dropdown: "قائمة منسدلة", pivot: "Pivot Table",
+    insertRows: "إدراج صفوف", deleteRows: "حذف صفوف", insertCols: "إدراج أعمدة", deleteCols: "حذف أعمدة",
+    removeDuplicates: "إزالة تكرار", findReplace: "بحث واستبدال", renameSheet: "إعادة تسمية شيت",
+    borders: "حدود", columnWidth: "عرض أعمدة", printSetup: "إعداد طباعة", mergeCenter: "توسيط عنوان" };
   return actions.map((a, i) => (i + 1) + ". " + (names[a.type] || a.type) +
     (a.range ? " على " + a.range : "") + (a.dataRange ? " من " + a.dataRange : "") +
     (a.name ? " باسم " + a.name : "") + (a.title ? " بعنوان " + a.title : "")).join("\n");
@@ -215,7 +498,11 @@ function showPreview(note, actions) {
   const cancel = document.createElement("button"); cancel.textContent = "إلغاء"; cancel.className = "warn";
   apply.onclick = async () => {
     box.style.display = "none";
-    try { await applyActions(pendingActions); log("تم التنفيذ ✅ راجع الشيت قبل الحفظ، وCtrl+Z بيرجع أي خطوة."); }
+    try {
+      await applyActions(pendingActions);
+      await auditLog(pendingActions);
+      log("تم التنفيذ ✅ راجع الشيت قبل الحفظ، وCtrl+Z بيرجع أي خطوة. اتسجل في شيت AI Log.");
+    }
     catch (e) { log("خطأ في التنفيذ: " + e.message, "err"); }
     pendingActions = null;
   };
@@ -224,7 +511,45 @@ function showPreview(note, actions) {
   box.appendChild(row);
 }
 
-/* ---------- modes ---------- */
+/* ---------- unified: one button, model decides ask vs act ---------- */
+const SYSTEM_UNIFIED = SYSTEM_AGENT +
+  "\nOVERRIDE the reply shape: return {\"reply\":\"your Arabic answer or summary\",\"actions\":[...]} instead of note." +
+  "\nDecide yourself: if it is a question/explanation/audit, put the full answer in reply and actions:[]." +
+  "\nIf it asks to change/build/format/chart the sheet, put a short summary in reply and the actions to execute." +
+  "\nCite cells like [B2] in reply. Numbers tagged [VERIFIED]/[ESTIMATE].";
+
+async function runUnified() {
+  const promptEl = document.getElementById("prompt");
+  const prompt = promptEl.value.trim();
+  if (!prompt) return;
+  log(prompt, "me");
+  promptEl.value = "";
+  const busy = log("بيفكر…");
+  try {
+    const context = await readContext();
+    window.__jsonMode = true;
+    let answer;
+    try { answer = await askGemini(SYSTEM_UNIFIED, context + "\n\nRequest: " + prompt); }
+    finally { window.__jsonMode = false; }
+    let parsed = null;
+    try {
+      const clean = answer.replace(/```json|```/g, "").trim();
+      parsed = JSON.parse(clean.slice(clean.indexOf("{"), clean.lastIndexOf("}") + 1));
+    } catch (e) { /* plain text */ }
+    if (parsed && (parsed.reply !== undefined || parsed.actions)) {
+      if (parsed.reply) log(parsed.reply);
+      if (parsed.actions && parsed.actions.length) showPreview(parsed.reply || "", parsed.actions);
+    } else {
+      log(answer);
+    }
+  } catch (err) {
+    log("خطأ: " + err.message, "err");
+  } finally {
+    busy.remove();
+  }
+}
+
+/* ---------- modes (legacy, kept for chips compatibility) ---------- */
 async function run(mode) {
   const prompt = document.getElementById("prompt").value.trim();
   const busy = log("بيفكر… (" + currentModel() + ")");
