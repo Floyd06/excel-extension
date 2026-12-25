@@ -7,7 +7,11 @@ const MODEL_LITE = "gemini-3.5-flash-lite";
 const MODEL_STRONG = "gemini-3.6-flash";
 const history = []; // {role, text} multi-turn, capped
 let pendingActions = null;
-let attachedFile = null; // {name, text} or {name, base64, mime}
+let attachedFile = null;
+        lastAnswer = text;
+let abortCtl = null;
+let lastAnswer = "";
+let lastPrompt = ""; // {name, text} or {name, base64, mime}
 
 function updateCounter() {
   const today = new Date().toDateString();
@@ -38,6 +42,18 @@ Office.onReady(() => {
   strong.checked = localStorage.getItem("gemini_strong") === "1";
   strong.addEventListener("change", () => localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"));
   document.getElementById("send").onclick = () => runUnified();
+  document.getElementById("stopReq").onclick = (e) => { e.preventDefault(); if (abortCtl) abortCtl.abort(); };
+  document.getElementById("copyLast").onclick = async (e) => {
+    e.preventDefault();
+    if (!lastAnswer) { log("مفيش رد لسه يتنسخ."); return; }
+    try { await navigator.clipboard.writeText(lastAnswer); log("اتنسخ آخر رد ✅"); }
+    catch (err) { log("النسخ مش متاح هنا: " + err.message, "err"); }
+  };
+  document.getElementById("regen").onclick = (e) => {
+    e.preventDefault();
+    if (!lastPrompt) { log("مفيش طلب سابق."); return; }
+    document.getElementById("prompt").value = lastPrompt; runUnified();
+  };
   document.getElementById("prompt").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runUnified(); }
   });
@@ -94,32 +110,44 @@ Office.onReady(() => {
 });
 
 /* ---------- voice input (Arabic) ---------- */
+let recognizer = null;
+let recording = false;
 function voiceRun() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { log("المتصفح اللي شغال بيه Excel مش بيدعم التعرف على الصوت. جرّب تحديث Office أو اكتب الطلب.", "err"); return; }
-  const rec = new SR();
-  rec.lang = "ar-EG";
-  rec.interimResults = true;
   const btn = document.getElementById("mic");
-  btn.textContent = "🔴";
-  btn.disabled = true;
-  let finalText = "";
+  if (!SR) { log("المتصفح اللي شغال بيه Excel مش بيدعم التعرف على الصوت. جرّب تحديث Office أو اكتب الطلب.", "err"); return; }
+  if (recording && recognizer) { recording = false; recognizer.stop(); return; }
+  const rec = new SR();
+  recognizer = rec;
+  rec.lang = "ar-EG";
+  rec.continuous = true;
+  rec.interimResults = true;
+  recording = true;
+  btn.textContent = "⏹";
+  btn.title = "دوس تاني عشان توقف التسجيل";
+  log("🎤 بسمعك… اتكلم براحتك، ولما تخلص دوس زر المايك تاني. مش هيتبعت لوحده.");
+  let finalText = document.getElementById("prompt").value;
   rec.onresult = (e) => {
     let interim = "";
-    for (const r of e.results) {
-      if (r.isFinal) finalText += r[0].transcript;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalText += (finalText && !finalText.endsWith(" ") ? " " : "") + r[0].transcript.trim();
       else interim += r[0].transcript;
     }
-    document.getElementById("prompt").value = finalText + interim;
+    document.getElementById("prompt").value = finalText + (interim ? " " + interim : "");
   };
   rec.onerror = (e) => {
+    if (e.error === "no-speech" || e.error === "aborted") return;
     log("خطأ في المايك: " + e.error + (e.error === "not-allowed" ? " — اسمح للمايك من إعدادات Windows/Excel" : ""), "err");
+    recording = false;
   };
   rec.onend = () => {
+    if (recording) { try { rec.start(); return; } catch (e) { /* fall through */ } }
     btn.textContent = "🎤";
-    btn.disabled = false;
+    btn.title = "اتكلم";
+    recognizer = null;
     const text = document.getElementById("prompt").value.trim();
-    if (text) { runUnified(); }
+    if (text) log("خلص التسجيل. راجع الكلام ودوس ➤ عشان يتبعت، أو كمّل كتابة.");
   };
   rec.start();
 }
@@ -245,14 +273,20 @@ async function askGemini(systemPrompt, userPrompt) {
     for (let attempt = 0; attempt < 2; attempt++) {
       let res;
       try {
+        abortCtl = new AbortController();
+        const stopLink = document.getElementById("stopReq"); if (stopLink) stopLink.style.display = "inline";
         res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+          signal: abortCtl.signal,
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify(body)
         });
       } catch (netErr) {
+        if (netErr.name === "AbortError") throw new Error("وقفت الطلب بنفسك.");
         lastErr = new Error("مفيش اتصال بالإنترنت أو الشبكة حاجبة Gemini: " + netErr.message);
         continue;
+      } finally {
+        const sl = document.getElementById("stopReq"); if (sl) sl.style.display = "none";
       }
       if (res.ok) {
         const data = await res.json();
@@ -269,6 +303,7 @@ async function askGemini(systemPrompt, userPrompt) {
         history.push({ role: "user", text: userPrompt.slice(0, 2000) });
         history.push({ role: "model", text: text.slice(0, 4000) });
         attachedFile = null;
+        lastAnswer = text;
         const fh = document.getElementById("filehint"); if (fh) fh.textContent = "";
         return text;
       }
@@ -523,6 +558,7 @@ async function runUnified() {
   const prompt = promptEl.value.trim();
   if (!prompt) return;
   log(prompt, "me");
+  lastPrompt = prompt;
   promptEl.value = "";
   const busy = log("بيفكر…");
   try {
