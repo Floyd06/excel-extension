@@ -56,17 +56,35 @@ function endpoint() {
 
 Office.onReady(() => {
   const keyInput = document.getElementById("key");
+  const keyStatus = document.getElementById("keyStatus");
+  const showKeyStatus = () => {
+    const v = (localStorage.getItem("gemini_key") || "").trim();
+    if (keyStatus) keyStatus.textContent = v ? "✅ محفوظ (" + v.length + " حرف)" : "مش محفوظ لسه";
+  };
+  const saveKeyNow = (announce) => {
+    const v = keyInput.value.trim();
+    if (!v) { if (announce) log("حط المفتاح الأول وبعدين دوس احفظ.", "err"); return; }
+    localStorage.setItem("gemini_key", v);
+    try {
+      Office.context.roamingSettings.set("gemini_key", v);
+      Office.context.roamingSettings.saveAsync((r) => {
+        showKeyStatus();
+        if (announce) log(r && r.status === Office.AsyncResultStatus.Succeeded
+          ? "✅ اتحفظ المفتاح، مش هيطلبه تاني."
+          : "اتحفظ على الجهاز، بس حفظ Office قال: " + ((r && r.error && r.error.message) || "مش معروف"));
+      });
+    } catch (e) { showKeyStatus(); if (announce) log("✅ اتحفظ المفتاح على الجهاز."); }
+  };
   let savedKey = localStorage.getItem("gemini_key") || "";
   try {
     const roam = Office.context.roamingSettings.get("gemini_key");
     if (!savedKey && roam) { savedKey = roam; localStorage.setItem("gemini_key", roam); }
   } catch (e) {}
   keyInput.value = savedKey;
-  keyInput.addEventListener("input", () => {
-    const v = keyInput.value.trim();
-    localStorage.setItem("gemini_key", v);
-    try { Office.context.roamingSettings.set("gemini_key", v); Office.context.roamingSettings.saveAsync(); } catch (e) {}
-  });
+  showKeyStatus();
+  ["input", "change", "paste", "blur"].forEach(ev =>
+    keyInput.addEventListener(ev, () => setTimeout(() => saveKeyNow(false), 50)));
+  document.getElementById("saveKey").onclick = () => saveKeyNow(true);
   const strong = document.getElementById("strong");
   strong.checked = localStorage.getItem("gemini_strong") === "1";
   strong.addEventListener("change", () => { localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"); updateCounter(); });
