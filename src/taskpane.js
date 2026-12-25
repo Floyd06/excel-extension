@@ -3,13 +3,22 @@
    API key: entered once by Ahmed, stored only in localStorage on his machine.
    Never hardcode a key in this file. */
 
-const MODEL = "gemini-3.5-flash";
-const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent";
+const MODEL_LITE = "gemini-3.5-flash-lite";   // default: 15 RPM, 500 RPD free tier
+const MODEL_STRONG = "gemini-3.6-flash";       // strong: 5 RPM, 20 RPD free tier
+function currentModel() {
+  return localStorage.getItem("gemini_strong") === "1" ? MODEL_STRONG : MODEL_LITE;
+}
+function endpoint() {
+  return "https://generativelanguage.googleapis.com/v1beta/models/" + currentModel() + ":generateContent";
+}
 
 Office.onReady(() => {
   const keyInput = document.getElementById("key");
   keyInput.value = localStorage.getItem("gemini_key") || "";
   keyInput.addEventListener("change", () => localStorage.setItem("gemini_key", keyInput.value.trim()));
+  const strong = document.getElementById("strong");
+  strong.checked = localStorage.getItem("gemini_strong") === "1";
+  strong.addEventListener("change", () => localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"));
 
   document.getElementById("ask").onclick = () => run("ask");
   document.getElementById("formula").onclick = () => run("formula");
@@ -57,7 +66,7 @@ async function writeCells(edits) {
 async function askGemini(systemPrompt, userPrompt) {
   const key = (localStorage.getItem("gemini_key") || "").trim();
   if (!key) throw new Error("حط مفتاح Gemini API الأول في الخانة اللي فوق.");
-  const res = await fetch(ENDPOINT, {
+  const res = await fetch(endpoint(), {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
