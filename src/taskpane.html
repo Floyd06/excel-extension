@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Ahmed AI Assistant</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  body{font-family:Segoe UI,Tahoma,sans-serif;margin:0;padding:12px;background:#f7f7f7;color:#222}
+  h2{margin:0 0 8px;font-size:16px}
+  #chat{height:55vh;overflow:auto;background:#fff;border:1px solid #ddd;border-radius:8px;padding:10px}
+  .msg{margin:8px 0;white-space:pre-wrap;line-height:1.5}
+  .me{text-align:left;color:#0b5}
+  .ai{color:#222}
+  textarea{width:100%;box-sizing:border-box;margin-top:10px;padding:8px;border-radius:8px;border:1px solid #ccc}
+  button{margin-top:8px;padding:8px 14px;border:0;border-radius:8px;background:#107c41;color:#fff;cursor:pointer}
+  button.secondary{background:#555}
+  .row{display:flex;gap:6px;flex-wrap:wrap}
+  input[type=password]{width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #ccc}
+  small{color:#666}
+</style>
+</head>
+<body>
+<h2>مساعد أحمد الذكي</h2>
+<small>المخ: Gemini Flash. المفتاح يتحفظ على جهازك بس.</small>
+<p><input type="password" id="key" placeholder="الصق مفتاح Gemini API هنا مرة واحدة"/></p>
+<div id="chat"></div>
+<textarea id="prompt" rows="3" placeholder="اكتب طلبك... مثال: احسب التباين بين الميزانية والفعلي في التحديد"></textarea>
+<div class="row">
+  <button id="ask">اسأل عن التحديد</button>
+  <button id="formula" class="secondary">ولّد صيغة</button>
+  <button id="edit" class="secondary">عدّل الخلايا</button>
+  <button id="variance" class="secondary">فحص تباين</button>
+</div>
+<script src="taskpane.js"></script>
+</body>
+</html>
