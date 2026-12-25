@@ -54,8 +54,11 @@ Office.onReady(() => {
     if (!lastPrompt) { log("مفيش طلب سابق."); return; }
     document.getElementById("prompt").value = lastPrompt; runUnified();
   };
-  document.getElementById("prompt").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runUnified(); }
+  const promptEl = document.getElementById("prompt");
+  const grow = () => { promptEl.style.height = "auto"; promptEl.style.height = Math.min(220, Math.max(96, promptEl.scrollHeight)) + "px"; };
+  promptEl.addEventListener("input", grow); grow();
+  promptEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && localStorage.getItem("costed_enter") !== "0") { e.preventDefault(); runUnified(); }
   });
   document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
     document.getElementById("prompt").value = c.dataset.q; runUnified();
@@ -73,6 +76,22 @@ Office.onReady(() => {
   const web = document.getElementById("web");
   web.checked = localStorage.getItem("gemini_web") === "1";
   web.addEventListener("change", () => localStorage.setItem("gemini_web", web.checked ? "1" : "0"));
+  const bind = (id, key, prop, apply) => {
+    const el = document.getElementById(id); if (!el) return;
+    const saved = localStorage.getItem(key);
+    if (saved !== null) el[prop] = prop === "checked" ? saved === "1" : saved;
+    if (apply) apply(el);
+    el.addEventListener("change", () => { localStorage.setItem(key, prop === "checked" ? (el.checked ? "1" : "0") : el.value); if (apply) apply(el); });
+    el.addEventListener("input", () => { localStorage.setItem(key, prop === "checked" ? (el.checked ? "1" : "0") : el.value); if (apply) apply(el); });
+  };
+  bind("lang", "costed_lang", "value");
+  bind("previewToggle", "costed_preview", "checked");
+  bind("enterSend", "costed_enter", "checked");
+  bind("fontSize", "costed_font", "value", el => { document.body.style.fontSize = el.value + "px"; });
+  bind("temp", "costed_temp", "value", el => {
+    const v = Number(el.value);
+    document.getElementById("tempVal").textContent = v <= 2 ? "(دقة عالية)" : v <= 6 ? "(متوازن)" : "(إبداع أكتر)";
+  });
   const fileInput = document.getElementById("file");
   document.getElementById("attach").onclick = () => fileInput.click();
   fileInput.onchange = async () => {
@@ -146,8 +165,9 @@ function voiceRun() {
   };
   rec.onerror = (e) => {
     if (e.error === "no-speech" || e.error === "aborted") return;
-    log("خطأ في المايك: " + e.error + (e.error === "not-allowed" ? " — اسمح للمايك من إعدادات Windows/Excel" : ""), "err");
+    log("خطأ في المايك: " + e.error + (e.error === "not-allowed" ? " — اسمح للمايك من إعدادات Windows/Excel" : e.error === "network" ? " — التعرف على الصوت محتاج نت" : ""), "err");
     recording = false;
+    btn.textContent = "🎤"; btn.title = "اتكلم"; recognizer = null;
   };
   rec.onend = () => {
     if (recording) { try { rec.start(); return; } catch (e) { /* fall through */ } }
@@ -157,7 +177,8 @@ function voiceRun() {
     const text = document.getElementById("prompt").value.trim();
     if (text) log("خلص التسجيل. راجع الكلام ودوس ➤ عشان يتبعت، أو كمّل كتابة.");
   };
-  rec.start();
+  try { rec.start(); }
+  catch (e) { recording = false; btn.textContent = "🎤"; log("المايك مش بيبدأ: " + e.message, "err"); }
 }
 
 function log(text, cls) {
@@ -259,6 +280,9 @@ async function askGemini(systemPrompt, userPrompt) {
     ipc: "Skill: IPC audit. Check quantities x rates, cumulative vs previous, deductions, retention, advance recovery. Flag any mismatch with cell refs.",
     fidic: "Skill: FIDIC Red Book 1999/2017, variations, claims, EOT. Cite clause numbers, distinguish entitlement from quantum."
   };
+  const langPref = localStorage.getItem("costed_lang") || "auto";
+  if (langPref === "ar") systemPrompt += "\nAlways reply in Egyptian Arabic.";
+  if (langPref === "en") systemPrompt += "\nAlways reply in English.";
   const mem = (localStorage.getItem("costed_memory") || "").trim();
   if (mem) systemPrompt += "\nProject memory (always apply): " + mem;
   const skill = SKILLS[localStorage.getItem("gemini_skill")];
@@ -273,7 +297,7 @@ async function askGemini(systemPrompt, userPrompt) {
   const body = {
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
-      generationConfig: { temperature: 0.2, maxOutputTokens: 8192,
+      generationConfig: { temperature: Number(localStorage.getItem("costed_temp") || 2) / 10, maxOutputTokens: 8192,
         responseMimeType: window.__jsonMode ? "application/json" : undefined }
     };
   if (localStorage.getItem("gemini_web") === "1" && !window.__jsonMode) body.tools = [{ google_search: {} }];
@@ -549,7 +573,12 @@ function describeActions(actions) {
     (a.name ? " باسم " + a.name : "") + (a.title ? " بعنوان " + a.title : "")).join("\n");
 }
 
-function showPreview(note, actions) {
+async function showPreview(note, actions) {
+  if (localStorage.getItem("costed_preview") === "0") {
+    try { await applyActions(actions); await auditLog(actions); log("تم التنفيذ ✅ (المعاينة مقفولة من الإعدادات) Ctrl+Z بيرجع أي خطوة."); }
+    catch (e) { log("خطأ في التنفيذ: " + e.message, "err"); }
+    return;
+  }
   pendingActions = actions;
   const box = document.getElementById("preview");
   box.style.display = "block";
@@ -587,7 +616,10 @@ const SYSTEM_UNIFIED = SYSTEM_AGENT +
   "\nIf an attached file is provided and user asks compare, diff it against the sheet cell by cell: added/removed/changed with addresses." +
   "\nFor report requests, create a formatted report sheet (newSheet + format + borders + totals formulas)." +
   "\nFor what-if scenarios, duplicate the sheet first (duplicateSheet) and apply changes only on the copy, then summarize impact." +
-  "\nYou may include \"memory\":\"one durable project rule learned\" in JSON when user states a standing rule; else omit.";
+  "\nYou may include \"memory\":\"one durable project rule learned\" in JSON when user states a standing rule; else omit." +
+  "\nPROFESSIONAL DESIGN STANDARD for any beautify/report/dashboard/table request: title band merged-centered (mergeCenter) dark green fill white bold 14pt, subtitle with date/source, header row dark fill white bold centered wrap, banded rows (white / very light green), thin borders everywhere, totals row bold with top double border and light fill, money #,##0.00, percent 0.0%, dates yyyy-mm-dd, column widths fitted, freeze panes under header, autofilter, print area + fit to width + title rows. KPI cards: label small grey, value huge bold in bordered filled cell. Charts: clear title, data labels, one accent color. Never leave a raw unformatted dump." +
+  "\nDATA EXTRACTION: when user asks to extract/pull/summarize data, build a clean summary sheet with live formulas referencing source (SUMIFS/COUNTIFS/INDEX-MATCH/XLOOKUP) not hard-coded values, sorted logically, with totals and a one-line insight in reply." +
+  "\nEDITING: preserve existing formulas and formatting unless asked; change only what was requested; show before/after values in reply for key cells.";
 
 async function runUnified() {
   const promptEl = document.getElementById("prompt");

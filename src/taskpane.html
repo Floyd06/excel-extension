@@ -13,13 +13,13 @@
   .logo{width:38px;height:38px;border-radius:12px;background:#107c41;color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700}
   h2{margin:0;font-size:16px;color:#0b5a34}
   header small{color:#5a6b60;display:block;font-size:11.5px}
-  #chat{height:62vh;overflow:auto;background:#fff;border:1px solid #dce7df;border-radius:16px;padding:12px}
+  #chat{height:54vh;overflow:auto;background:#fff;border:1px solid #dce7df;border-radius:16px;padding:12px}
   .msg{margin:8px 0;white-space:pre-wrap;line-height:1.6;padding:9px 12px;border-radius:14px;max-width:92%}
   .me{background:#d9efe1;margin-right:auto;border-bottom-left-radius:4px}
   .ai{background:#f4f7f5;margin-left:auto;border-bottom-right-radius:4px}
   .err{background:#fdecea;color:#8b1a1a}
   .composer{display:flex;gap:8px;margin-top:12px;align-items:flex-end}
-  textarea{flex:1;padding:12px;border-radius:16px;border:1.5px solid #b9d8c4;font-family:inherit;font-size:14px;resize:none;background:#fff}
+  textarea{flex:1;padding:14px;border-radius:18px;border:1.5px solid #b9d8c4;font-family:inherit;font-size:15.5px;line-height:1.6;resize:none;background:#fff;min-height:96px;max-height:220px}
   textarea:focus{outline:2px solid #107c41;border-color:transparent}
   .send{width:52px;height:52px;border-radius:50%;border:0;background:#107c41;color:#fff;font-size:21px;cursor:pointer;flex:none}
   .mic{width:52px;height:52px;border-radius:50%;border:0;background:#7b1fa2;color:#fff;font-size:20px;cursor:pointer;flex:none}
@@ -35,6 +35,8 @@
   #preview .row{display:flex;gap:8px;margin-top:10px}
   #preview button{flex:1;padding:11px;border:0;border-radius:12px;background:#107c41;color:#fff;cursor:pointer;font-family:inherit;font-size:14px}
   #preview button.warn{background:#b3261e}
+  .setgroup{margin-top:14px;font-weight:700;color:#0b5a34;font-size:12.5px;border-bottom:1px solid #dce7df;padding-bottom:4px}
+  body.dark .setgroup{color:#7fd6a4;border-color:#33463a}
   .hint{color:#7a8a7f;font-size:11.5px;margin-top:8px;text-align:center}
   body.dark{background:#101713;color:#e6efe9}
   body.dark #chat,body.dark details,body.dark textarea,body.dark .chip{background:#1a241e;color:#e6efe9;border-color:#33463a}
@@ -69,7 +71,7 @@
 <div id="preview"></div>
 
 <div class="composer">
-  <textarea id="prompt" rows="2" placeholder="اطلب أي حاجة: ظبط الشكل، اعمل جدول، رسم بياني، Pivot، دور على بند…"></textarea>
+  <textarea id="prompt" rows="4" placeholder="اطلب أي حاجة: ظبط الشكل، اعمل جدول، رسم بياني، Pivot، دور على بند…"></textarea>
   <button id="mic" class="mic" title="اتكلم ونفّذ">🎤</button>
   <button id="attach" class="mic" style="background:#3d4a42" title="ارفق ملف يقراه مع الشيت">📎</button>
   <button id="send" class="send" title="ابعت">➤</button>
@@ -85,9 +87,11 @@
 
 <details>
   <summary>⚙️ الإعدادات</summary>
+  <div class="setgroup">الاتصال</div>
   <input type="password" id="key" placeholder="مفتاح Gemini API (مرة واحدة)"/>
-  <label><input type="checkbox" id="strong"/> الموديل القوي 3.6 Flash (20 طلب/يوم، للأسئلة الصعبة)</label>
-  <label>هو يقرأ ايه؟
+  <label><input type="checkbox" id="strong"/> الموديل القوي للأسئلة الصعبة (20 طلب/يوم)</label>
+  <div class="setgroup">طريقة الشغل</div>
+  <label>يقرأ ايه من الملف؟
     <select id="scope">
       <option value="selection">الخلايا المحددة بس</option>
       <option value="sheet">الشيت كله</option>
@@ -95,8 +99,13 @@
       <option value="none">من غير ما يقرأ حاجة</option>
     </select>
   </label>
-  <textarea id="memory" rows="2" placeholder="ذاكرة المشروع: قواعد ثابتة يفتكرها دايمًا (مقاولين، نسب خصم، طريقة شغلك)" style="width:100%;padding:9px;border-radius:10px;border:1px solid #c4d2c9;font-family:inherit;margin-top:8px"></textarea>
-  <input type="text" id="standing" placeholder="تعليمات ثابتة: مثال الأرقام بفواصل آلاف دايمًا"/>
+  <label>يرد بأي لغة؟
+    <select id="lang">
+      <option value="auto" selected>حسب كلامي</option>
+      <option value="ar">عربي دايمًا</option>
+      <option value="en">English always</option>
+    </select>
+  </label>
   <label>مهارة جاهزة
     <select id="skill">
       <option value="">من غير مهارة</option>
@@ -105,7 +114,22 @@
       <option value="fidic">عقود وFIDIC ومطالبات</option>
     </select>
   </label>
-  <label><input type="checkbox" id="web"/> بحث ويب (أسعار ومعلومات حديثة)</label>
+  <label><input type="checkbox" id="previewToggle" checked/> معاينة قبل أي تعديل (أنصح بيها)</label>
+  <label><input type="checkbox" id="web"/> بحث ويب للأسعار والمعلومات الحديثة</label>
+  <label>دقة ولا إبداع؟ <span id="tempVal"></span>
+    <input type="range" id="temp" min="0" max="10" value="2" style="width:100%"/>
+  </label>
+  <textarea id="memory" rows="2" placeholder="ذاكرة المشروع: قواعد ثابتة يفتكرها دايمًا" style="width:100%;padding:9px;border-radius:10px;border:1px solid #c4d2c9;font-family:inherit;margin-top:8px"></textarea>
+  <input type="text" id="standing" placeholder="تعليمات ثابتة: مثال الأرقام بفواصل آلاف دايمًا"/>
+  <div class="setgroup">المظهر</div>
+  <label>حجم الخط
+    <select id="fontSize">
+      <option value="13">صغير</option>
+      <option value="14" selected>متوسط</option>
+      <option value="16">كبير</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="enterSend" checked/> Enter يبعت (Shift+Enter سطر جديد)</label>
   <div style="display:flex;gap:8px;margin-top:12px">
     <button class="chip" id="test" style="flex:1">اختبر الاتصال</button>
     <button class="chip" id="clearChat" style="flex:1">امسح المحادثة</button>
