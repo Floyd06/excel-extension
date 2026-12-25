@@ -8,7 +8,7 @@
   <Version>1.0.0.0</Version>
   <ProviderName>Ahmed Sayed</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="Ahmed AI Assistant"/>
+  <DisplayName DefaultValue="Costed"/>
   <Description DefaultValue="AI panel inside Excel: ask about selection, generate formulas, edit cells from instruction, variance check. Powered by Gemini Flash."/>
   <IconUrl DefaultValue="https://floyd06.github.io/excel-extension/assets/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://floyd06.github.io/excel-extension/assets/icon-64.png"/>
@@ -77,13 +77,13 @@
         <bt:Url id="Taskpane.Url" DefaultValue="https://floyd06.github.io/excel-extension/src/taskpane.html"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="GetStarted.Title" DefaultValue="Ahmed AI Assistant"/>
-        <bt:String id="Group.Label" DefaultValue="AI Assistant"/>
-        <bt:String id="Button.Label" DefaultValue="Ask AI"/>
+        <bt:String id="GetStarted.Title" DefaultValue="Costed"/>
+        <bt:String id="Group.Label" DefaultValue="Costed"/>
+        <bt:String id="Button.Label" DefaultValue="Costed"/>
       </bt:ShortStrings>
       <bt:LongStrings>
         <bt:String id="GetStarted.Description" DefaultValue="Open the AI panel and talk to your sheet."/>
-        <bt:String id="Button.Tooltip" DefaultValue="Open AI panel inside Excel"/>
+        <bt:String id="Button.Tooltip" DefaultValue="Open Costed inside Excel"/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>
