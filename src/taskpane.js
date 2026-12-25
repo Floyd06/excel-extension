@@ -13,18 +13,38 @@ let abortCtl = null;
 let lastAnswer = "";
 let lastPrompt = ""; // {name, text} or {name, base64, mime}
 
-function updateCounter() {
+const LIMITS = { "gemini-3.5-flash-lite": 500, "gemini-3.6-flash": 20 };
+function usageData() {
   const today = new Date().toDateString();
-  const c = JSON.parse(localStorage.getItem("gemini_counter") || "{}");
-  const n = c.day === today ? c.n : 0;
-  const el = document.getElementById("counter");
-  if (el) el.textContent = "طلبات النهاردة: " + n;
+  const u = JSON.parse(localStorage.getItem("costed_usage") || "{}");
+  if (u.day !== today) return { day: today, lite: { req: 0, tok: 0 }, strong: { req: 0, tok: 0 } };
+  return u;
 }
-function bumpCounter() {
-  const today = new Date().toDateString();
-  const c = JSON.parse(localStorage.getItem("gemini_counter") || "{}");
-  const n = (c.day === today ? c.n : 0) + 1;
-  localStorage.setItem("gemini_counter", JSON.stringify({ day: today, n }));
+function fmtTok(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "K" : String(n); }
+function updateCounter() {
+  const u = usageData();
+  const strongMode = localStorage.getItem("gemini_strong") === "1";
+  const cur = strongMode ? u.strong : u.lite;
+  const limit = strongMode ? LIMITS[MODEL_STRONG] : LIMITS[MODEL_LITE];
+  const pct = Math.min(100, Math.round(cur.req / limit * 100));
+  const left = Math.max(0, limit - cur.req);
+  const el = document.getElementById("counter");
+  if (el) el.textContent = "طلبات النهاردة: " + (u.lite.req + u.strong.req);
+  const t = document.getElementById("usageText");
+  if (t) t.textContent = pct + "% خلص · باقي " + left + " طلب";
+  const bar = document.getElementById("usageBar");
+  if (bar) { bar.style.width = pct + "%"; bar.style.background = pct >= 90 ? "#b3261e" : pct >= 70 ? "#e6a100" : "#107c41"; }
+  const d = document.getElementById("usageDetail");
+  if (d) d.textContent =
+    "الخفيف: " + u.lite.req + "/500 طلب · " + fmtTok(u.lite.tok) + " توكن" +
+    " | القوي: " + u.strong.req + "/20 طلب · " + fmtTok(u.strong.tok) + " توكن" +
+    " | الإجمالي " + fmtTok(u.lite.tok + u.strong.tok) + " توكن النهاردة (بيتصفر كل يوم)";
+}
+function bumpCounter(model, tokens) {
+  const u = usageData();
+  const slot = model === MODEL_STRONG ? u.strong : u.lite;
+  slot.req += 1; slot.tok += tokens || 0;
+  localStorage.setItem("costed_usage", JSON.stringify(u));
   updateCounter();
 }
 function currentModel() {
@@ -40,7 +60,7 @@ Office.onReady(() => {
   keyInput.addEventListener("input", () => localStorage.setItem("gemini_key", keyInput.value.trim()));
   const strong = document.getElementById("strong");
   strong.checked = localStorage.getItem("gemini_strong") === "1";
-  strong.addEventListener("change", () => localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"));
+  strong.addEventListener("change", () => { localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"); updateCounter(); });
   document.getElementById("send").onclick = () => runUnified();
   document.getElementById("stopReq").onclick = (e) => { e.preventDefault(); if (abortCtl) abortCtl.abort(); };
   document.getElementById("copyLast").onclick = async (e) => {
@@ -333,7 +353,7 @@ async function askGemini(systemPrompt, userPrompt) {
           throw new Error("Gemini مردش بنص (" + reason + "). جرّب تصيغ الطلب تاني.");
         }
         if (model !== currentModel()) log("ℹ️ الموديل الأساسي مردش، استخدمت الموديل البديل " + model);
-        bumpCounter();
+        bumpCounter(model, (data.usageMetadata && data.usageMetadata.totalTokenCount) || 0);
         history.push({ role: "user", text: userPrompt.slice(0, 2000) });
         history.push({ role: "model", text: text.slice(0, 4000) });
         attachedFile = null;
