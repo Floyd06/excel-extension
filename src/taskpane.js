@@ -131,7 +131,12 @@ Office.onReady(() => {
     ta.focus(); ta.select();
   }
   document.getElementById("askFloyd").onclick = (e) => { e.preventDefault(); askFloyd(); };
-  document.getElementById("floydClose").onclick = () => { document.getElementById("floydModal").style.display = "none"; };
+  const closeFloyd = () => { document.getElementById("floydModal").style.display = "none"; };
+  document.getElementById("floydClose").onclick = closeFloyd;
+  const floydCloseX = document.getElementById("floydCloseX");
+  if (floydCloseX) floydCloseX.onclick = closeFloyd;
+  const floydModalEl = document.getElementById("floydModal");
+  if (floydModalEl) floydModalEl.onclick = (e) => { if (e.target === floydModalEl) closeFloyd(); };
   document.getElementById("floydSelect").onclick = () => { const ta = document.getElementById("floydText"); ta.focus(); ta.select(); };
   document.getElementById("floydCopy").onclick = async () => {
     const ta = document.getElementById("floydText");
@@ -145,6 +150,7 @@ Office.onReady(() => {
     log(await copyRobust(txt) ? "اتنسخ الاستخدام، الصقه في Space التوكنز ✅" : txt);
   };
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { const m = document.getElementById("floydModal"); if (m && m.style.display !== "none" && m.style.display !== "") { e.preventDefault(); m.style.display = "none"; return; } }
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runUnified(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); document.getElementById("prompt").focus(); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); askFloyd(); }
@@ -168,7 +174,7 @@ Office.onReady(() => {
   promptEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && localStorage.getItem("costed_enter") !== "0") { e.preventDefault(); runUnified(); }
   });
-  document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  document.querySelectorAll(".quick .chip[data-q]").forEach(c => c.onclick = () => {
     document.getElementById("prompt").value = c.dataset.q; runUnified();
   });
   document.getElementById("mic").onclick = voiceRun;
@@ -250,7 +256,7 @@ Office.onReady(() => {
     localStorage.setItem("gemini_dark", document.body.classList.contains("dark") ? "1" : "0");
   };
   updateCounter();
-  log("أهلًا يا أحمد 👋 إصدار 28. حدّد خلايا واكتب أو اتكلم، وأنا أفهم ده سؤال ولا تنفيذ. أي تعديل هعرضه عليك الأول قبل ما يتنفذ.");
+  log("أهلًا يا أحمد 👋 إصدار 29. حدّد خلايا واكتب أو اتكلم، وأنا أفهم ده سؤال ولا تنفيذ. أي تعديل هعرضه عليك الأول قبل ما يتنفذ.");
 });
 
 /* ---------- voice input (Arabic) ---------- */

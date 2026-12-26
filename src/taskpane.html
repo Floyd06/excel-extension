@@ -79,9 +79,21 @@
   #chat{height:38vh;margin-top:12px}
   .mic.recording{background:#b3261e;animation:pulse 1s infinite}
   @keyframes pulse{50%{transform:scale(1.08)}}
+
+  /* v29: Floyd modal — always closable, fits pane */
+  #floydModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:999;padding:12px;overflow-y:auto;box-sizing:border-box}
+  #floydModal .floydCard{position:relative;background:#fff;color:#16241b;border-radius:18px;padding:16px;padding-top:18px;max-width:560px;width:100%;margin:2vh auto;max-height:calc(100vh - 24px);overflow-y:auto;box-sizing:border-box;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  #floydCloseX{position:absolute;top:10px;inset-inline-end:10px;width:42px;height:42px;border-radius:50%;border:2px solid #fff;background:#b3261e;color:#fff;font-size:24px;line-height:1;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2;box-shadow:0 3px 10px rgba(0,0,0,.35);font-family:inherit;padding:0}
+  #floydCloseX:hover,#floydCloseX:focus-visible{background:#8b1a1a;outline:3px solid #f5b731;outline-offset:2px}
+  #floydModal .floydTitle{padding-inline-end:52px;font-size:15px}
+  #floydText{width:100%;min-height:150px;max-height:42vh;resize:vertical;box-sizing:border-box}
+  #floydModal .floydBtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  #floydModal .floydBtns button{min-height:46px}
+  #floydClose{flex:1.2 !important;background:#b3261e !important;color:#fff !important;border-color:#b3261e !important;font-weight:800;font-size:14px}
+  body.dark #floydModal .floydCard{background:#1a241e;color:#e6efe9}
 </style></head><body>
 <header><div class="logo" style="position:relative">C<span style="position:absolute;right:-6px;bottom:-6px;background:#f5b731;color:#5a3a00;border:2px solid #fff;border-radius:50%;width:19px;height:19px;font-size:12px;display:flex;align-items:center;justify-content:center;font-weight:800">$</span></div>
-<div><h2>Costed — مساعد الكوست بتاعك</h2><small>إصدار 28 · اكتب أو اتكلم، وهو يفهم وينفذ · <span id="counter"></span></small></div></header>
+<div><h2>Costed — مساعد الكوست بتاعك</h2><small>إصدار 29 · اكتب أو اتكلم، وهو يفهم وينفذ · <span id="counter"></span></small></div></header>
 
 <div class="composer">
   <textarea id="prompt" rows="4" placeholder="اطلب أي حاجة: ظبط الشكل، راجع الأرقام، اعمل جدول أو داشبورد، قارن بملف…"></textarea>
@@ -187,20 +199,21 @@
   </div>
 </details>
 <details id="historyBox"><summary>🕘 سجل تعديلاتي</summary><div id="historyList" style="font-size:12px;line-height:1.7"></div><div class="hint">للتراجع: Ctrl+Z في Excel</div></details>
-<div id="floydModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99;padding:18px">
-  <div style="background:#fff;color:#16241b;border-radius:18px;padding:16px;max-width:560px;margin:6vh auto">
-    <b>🛡️ حزمة التشيك مع Floyd</b>
+<div id="floydModal" role="dialog" aria-modal="true" aria-labelledby="floydTitle">
+  <div class="floydCard" id="floydCard">
+    <button type="button" id="floydCloseX" aria-label="إغلاق" title="إغلاق (Esc)">×</button>
+    <div class="floydTitle" id="floydTitle"><b>🛡️ حزمة التشيك مع Floyd</b></div>
     <div id="floydMsg" style="font-size:12.5px;margin:8px 0"></div>
-    <textarea id="floydText" rows="12" style="width:100%;min-height:220px;font-size:12.5px"></textarea>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button class="chip" id="floydCopy" style="flex:1">📋 انسخ تاني</button>
-      <button class="chip" id="floydSelect" style="flex:1">حدد الكل</button>
-      <button class="chip" id="floydClose" style="flex:1">اقفل</button>
+    <textarea id="floydText" rows="10" style="font-size:12.5px"></textarea>
+    <div class="floydBtns">
+      <button type="button" class="chip" id="floydCopy" style="flex:1">📋 انسخ تاني</button>
+      <button type="button" class="chip" id="floydSelect" style="flex:1">حدد الكل</button>
+      <button type="button" class="chip" id="floydClose">✕ اقفل</button>
     </div>
-    <div class="hint">لو النسخ التلقائي اتمنع: حدد الكل وانسخ بـ Ctrl+C، وبعدين الصق عند Floyd في الشات.</div>
+    <div class="hint">للإغلاق: دوس × فوق، أو زر اقفل، أو Esc، أو دوس بره الكارت. لو النسخ التلقائي اتمنع: حدد الكل وانسخ بـ Ctrl+C، وبعدين الصق عند Floyd في الشات.</div>
   </div>
 </div>
 
-<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 28</div>
-<script src="taskpane.js?v=28"></script>
+<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 29</div>
+<script src="taskpane.js?v=29"></script>
 </body></html>
