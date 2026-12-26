@@ -99,29 +99,64 @@ Office.onReady(() => {
   strong.addEventListener("change", () => { localStorage.setItem("gemini_strong", strong.checked ? "1" : "0"); updateCounter(); });
   document.getElementById("send").onclick = () => runUnified();
   document.getElementById("stopReq").onclick = (e) => { e.preventDefault(); if (abortCtl) abortCtl.abort(); };
+  async function copyRobust(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove(); return !!ok;
+    } catch (e) { return false; }
+  }
   document.getElementById("copyLast").onclick = async (e) => {
     e.preventDefault();
     if (!lastAnswer) { log("مفيش رد لسه يتنسخ."); return; }
-    try { await navigator.clipboard.writeText(lastAnswer); log("اتنسخ آخر رد ✅"); }
-    catch (err) { log("النسخ مش متاح هنا: " + err.message, "err"); }
+    const ok = await copyRobust(lastAnswer);
+    log(ok ? "اتنسخ آخر رد ✅" : "النسخ التلقائي اتمنع، حدد الرد وانسخه يدويًا.", ok ? undefined : "err");
   };
-
-  document.getElementById("askFloyd").onclick = async (e) => {
-    e.preventDefault();
-    const q = document.getElementById("q").value.trim();
+  async function askFloyd() {
+    const qEl = document.getElementById("prompt");
+    const q = (qEl && qEl.value || lastPrompt || "").trim();
     let ctx = "";
-    try { ctx = await readContext(); } catch (err) {}
+    try { ctx = await readContext(); } catch (err) { ctx = "(معرفتش أقرأ الشيت: " + err.message + ")"; }
     const pkg = "شيّك معايا يا Floyd على شغل Costed ده:\n\nطلبي: " + (q || "(من غير طلب مكتوب)") + "\n\nآخر رد من Costed:\n" + (lastAnswer || "(لسه مفيش)") + "\n\nبيانات الشيت:\n" + String(ctx).slice(0, 6000);
-    try { await navigator.clipboard.writeText(pkg); log("اتجهزت حزمة التشيك واتنسخت ✅ الصقها عند Floyd في الشات وهيشيك عليها على طول."); }
-    catch (err) { log("معرفتش أنسخ: " + err.message); }
+    const modal = document.getElementById("floydModal");
+    const ta = document.getElementById("floydText");
+    const msg = document.getElementById("floydMsg");
+    ta.value = pkg; modal.style.display = "block";
+    const ok = await copyRobust(pkg);
+    msg.textContent = ok ? "✅ اتنسخت الحزمة. الصقها عند Floyd في الشات وهيشيك عليها." : "⚠️ النسخ التلقائي اتمنع في Excel. الحزمة قدامك: حدد الكل وانسخ بـ Ctrl+C.";
+    log(msg.textContent);
+    ta.focus(); ta.select();
+  }
+  document.getElementById("askFloyd").onclick = (e) => { e.preventDefault(); askFloyd(); };
+  document.getElementById("floydClose").onclick = () => { document.getElementById("floydModal").style.display = "none"; };
+  document.getElementById("floydSelect").onclick = () => { const ta = document.getElementById("floydText"); ta.focus(); ta.select(); };
+  document.getElementById("floydCopy").onclick = async () => {
+    const ta = document.getElementById("floydText");
+    document.getElementById("floydMsg").textContent = await copyRobust(ta.value)
+      ? "✅ اتنسخت. الصقها عند Floyd." : "⚠️ لسه ممنوع. حدد الكل وانسخ بـ Ctrl+C.";
   };
   document.getElementById("copyUsage").onclick = async (e) => {
     e.preventDefault();
     const u = usageData();
     const txt = JSON.stringify({ date: new Date().toISOString().slice(0,10), liteReq: u.lite.req, liteTok: u.lite.tok, strongReq: u.strong.req, strongTok: u.strong.tok });
-    try { await navigator.clipboard.writeText(txt); log("اتنسخ الاستخدام، الصقه في Space التوكنز ✅"); }
-    catch (err) { log(txt); }
+    log(await copyRobust(txt) ? "اتنسخ الاستخدام، الصقه في Space التوكنز ✅" : txt);
   };
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runUnified(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); document.getElementById("prompt").focus(); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); askFloyd(); }
+  });
+  const renderHistory = () => {
+    const el = document.getElementById("historyList"); if (!el) return;
+    const lines = (localStorage.getItem("costed_edit_history") || "").split("\n").filter(Boolean).slice(-15).reverse();
+    el.textContent = lines.length ? lines.join("\n") : "لسه مفيش تعديلات متسجلة.";
+    el.style.whiteSpace = "pre-wrap";
+  };
+  renderHistory();
+  setInterval(renderHistory, 5000);
   document.getElementById("regen").onclick = (e) => {
     e.preventDefault();
     if (!lastPrompt) { log("مفيش طلب سابق."); return; }
@@ -215,7 +250,7 @@ Office.onReady(() => {
     localStorage.setItem("gemini_dark", document.body.classList.contains("dark") ? "1" : "0");
   };
   updateCounter();
-  log("أهلًا يا أحمد 👋 حدّد خلايا واكتب أو اتكلم، وأنا أفهم ده سؤال ولا تنفيذ. أي تعديل هعرضه عليك الأول قبل ما يتنفذ.");
+  log("أهلًا يا أحمد 👋 إصدار 27. حدّد خلايا واكتب أو اتكلم، وأنا أفهم ده سؤال ولا تنفيذ. أي تعديل هعرضه عليك الأول قبل ما يتنفذ.");
 });
 
 /* ---------- voice input (Arabic) ---------- */

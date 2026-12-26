@@ -69,6 +69,11 @@
   .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
   body.dark header{background:linear-gradient(135deg,#0a3d24,#0e5c36)}
   body.dark header h2{color:#fff} body.dark header small{color:#b7e4c9}
+  .chip{transition:transform .15s,background .15s}.chip:active{transform:scale(.96)}
+  #floydModal textarea{background:#f4f7f5;color:#16241b}
+  body.dark #floydModal>div{background:#1a241e;color:#e6efe9}
+  body.dark #floydText{background:#101713;color:#fff}
+  :focus-visible{outline:2px solid #f5b731;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -97,7 +102,24 @@
   <button class="chip" data-q="اعمل تحليل انحراف: فعلي مقابل موازنة، قيمة ونسبة، وأهم 3 أسباب">📉 تحليل انحراف</button>
   <button class="chip" data-q="نضّف البيانات: شيل التكرار والفراغات ووحّد الصيغ، وقولي عملت إيه">🧹 تنظيف بيانات</button>
   <button class="chip" data-q="اشرح الصيغة في الخلية المحددة ولو فيها خطر قولي">🧮 اشرح الصيغة</button>
+  <button class="chip" data-q="دور على كل أخطاء الشيت (#VALUE و#REF و#DIV/0 وغيرها) وعلّم على مكانها وسببها واقترح الإصلاح">⚠️ صياد الأخطاء</button>
+  <button class="chip" data-q="دور على الصفوف والقيم المكررة وقولي عددها ومكانها، واقترح حذفها بعد تأكيدي">👥 كشف التكرار</button>
+  <button class="chip" data-q="اعمل بروفايل للبيانات: عدد الصفوف والأعمدة، أنواع كل عمود، الفراغات، القيم الشاذة، وملخص رقمي لكل عمود رقمي بصيغ حية">🩺 بروفايل البيانات</button>
+  <button class="chip" data-q="راجع كل الصيغ: الصيغ المكسورة، الثوابت المدفونة جوه الصيغ، والإجماليات اللي مش مربوطة بصيغة حية">🔗 تدقيق الصيغ</button>
+  <button class="chip" data-q="اعمل جدول S-Curve ومخطط تقدم مخطط مقابل فعلي من البيانات الموجودة، بصيغ حية">📈 S-Curve</button>
+  <button class="chip" data-q="اعمل كشف كميات BOQ احترافي من البيانات: بند، وصف، وحدة، كمية، سعر، إجمالي بصيغة حية، وإجمالي عام">📋 BOQ جاهز</button>
 </div>
+<details id="templates"><summary>🧩 قوالب جاهزة</summary>
+  <div class="chips">
+    <button class="chip" data-q="ابني قالب IPC كامل: أعمال منفذة، مواد بالموقع، استقطاعات، صافي مستحق، كلها بصيغ حية وتنسيق احترافي">قالب IPC</button>
+    <button class="chip" data-q="ابني قالب تحليل انحراف شهري: موازنة، فعلي، انحراف قيمة ونسبة، أسباب، بصيغ حية وتنسيق شرطي">قالب انحراف</button>
+    <button class="chip" data-q="ابني قالب Cash Flow شهري: مقبوضات ومدفوعات وصافي تراكمي بصيغ حية ورسم بياني">قالب Cash Flow</button>
+    <button class="chip" data-q="ابني قالب Variation Order: وصف، كمية، سعر، أثر مالي وزمني، حالة اعتماد">قالب VO</button>
+    <button class="chip" data-q="ابني داشبورد تنفيذي: أهم 6 مؤشرات في كروت، رسمين بيانيين، جدول ملخص، كلها مربوطة بصيغ حية">داشبورد تنفيذي</button>
+  </div>
+  <div class="hint">Ctrl+Enter إرسال · Ctrl+K تركيز على الكتابة · Ctrl+Shift+F شيّك مع Floyd</div>
+</details>
+<details id="historyBox"><summary>🕘 سجل تعديلاتي</summary><div id="historyList" style="font-size:12px;line-height:1.7"></div><div class="hint">للتراجع عن أي تعديل: Ctrl+Z في Excel نفسه</div></details>
 <div class="composer">
   <textarea id="prompt" rows="4" placeholder="اطلب أي حاجة: ظبط الشكل، اعمل جدول، رسم بياني، Pivot، دور على بند…"></textarea>
   <button id="mic" class="mic" title="اتكلم ونفّذ">🎤</button>
@@ -179,7 +201,20 @@
   </div>
 </details>
 
-<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 26</div>
-<script src="taskpane.js?v=26"></script>
+<div id="floydModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99;padding:18px">
+  <div style="background:#fff;color:#16241b;border-radius:18px;padding:16px;max-width:560px;margin:6vh auto">
+    <b>🛡️ حزمة التشيك مع Floyd</b>
+    <div id="floydMsg" style="font-size:12.5px;margin:8px 0"></div>
+    <textarea id="floydText" rows="12" style="width:100%;min-height:220px;font-size:12.5px"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="chip" id="floydCopy" style="flex:1">📋 انسخ تاني</button>
+      <button class="chip" id="floydSelect" style="flex:1">حدد الكل</button>
+      <button class="chip" id="floydClose" style="flex:1">اقفل</button>
+    </div>
+    <div class="hint">لو النسخ التلقائي اتمنع: حدد الكل وانسخ بـ Ctrl+C، وبعدين الصق عند Floyd في الشات.</div>
+  </div>
+</div>
+<div class="hint">أي تعديل بيظهر لك معاينة الأول · إصدار 27</div>
+<script src="taskpane.js?v=27"></script>
 </body>
 </html>
