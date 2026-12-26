@@ -250,7 +250,7 @@ Office.onReady(() => {
     localStorage.setItem("gemini_dark", document.body.classList.contains("dark") ? "1" : "0");
   };
   updateCounter();
-  log("أهلًا يا أحمد 👋 إصدار 27. حدّد خلايا واكتب أو اتكلم، وأنا أفهم ده سؤال ولا تنفيذ. أي تعديل هعرضه عليك الأول قبل ما يتنفذ.");
+  log("أهلًا يا أحمد 👋 إصدار 28. حدّد خلايا واكتب أو اتكلم، وأنا أفهم ده سؤال ولا تنفيذ. أي تعديل هعرضه عليك الأول قبل ما يتنفذ.");
 });
 
 /* ---------- voice input (Arabic) ---------- */
@@ -267,7 +267,7 @@ function voiceRun() {
   rec.continuous = true;
   rec.interimResults = true;
   recording = true;
-  btn.textContent = "⏹";
+  btn.textContent = "⏹"; btn.classList.add("recording");
   btn.title = "دوس تاني عشان توقف التسجيل";
   log("🎤 بسمعك… اتكلم براحتك، ولما تخلص دوس زر المايك تاني. مش هيتبعت لوحده.");
   let finalText = document.getElementById("prompt").value;
@@ -284,11 +284,11 @@ function voiceRun() {
     if (e.error === "no-speech" || e.error === "aborted") return;
     log("خطأ في المايك: " + e.error + (e.error === "not-allowed" ? " — اسمح للمايك من إعدادات Windows/Excel" : e.error === "network" ? " — التعرف على الصوت محتاج نت" : ""), "err");
     recording = false;
-    btn.textContent = "🎤"; btn.title = "اتكلم"; recognizer = null;
+    btn.textContent = "🎤"; btn.classList.remove("recording"); btn.title = "اتكلم"; recognizer = null;
   };
   rec.onend = () => {
     if (recording) { try { rec.start(); return; } catch (e) { /* fall through */ } }
-    btn.textContent = "🎤";
+    btn.textContent = "🎤"; btn.classList.remove("recording");
     btn.title = "اتكلم";
     recognizer = null;
     const text = document.getElementById("prompt").value.trim();
@@ -337,16 +337,16 @@ async function readContext() {
       const sheets = ctx.workbook.worksheets;
       sheets.load("items/name");
       await ctx.sync();
-      const parts = [];
-      for (const ws of sheets.items.slice(0, 10)) {
+      const parts = ["Workbook map: " + sheets.items.map(w=>w.name).join(", ") + (sheets.items.length>20 ? " [first 20 sheets read]" : "")];
+      for (const ws of sheets.items.slice(0, 20)) {
         const used = ws.getUsedRangeOrNullObject();
         used.load(["address", "values", "formulas", "rowCount", "columnCount", "isNullObject"]);
         await ctx.sync();
         if (used.isNullObject) { parts.push("Sheet " + ws.name + ": empty"); continue; }
-        const vals = used.values.slice(0, 500).map(r => r.slice(0, 30));
+        const vals = used.values.slice(0, 800).map(r => r.slice(0, 40));
         parts.push("Sheet: " + ws.name + " Range: " + used.address +
           " (" + used.rowCount + "x" + used.columnCount + ")\nValues: " + JSON.stringify(vals) +
-          "\nFormulas: " + JSON.stringify(used.formulas.slice(0, 500).map(r => r.slice(0, 30))));
+          "\nFormulas: " + JSON.stringify(used.formulas.slice(0, 800).map(r => r.slice(0, 40))));
       }
       return parts.join("\n\n");
     });
@@ -365,7 +365,7 @@ async function readContext() {
       range.load(["address", "values", "formulas", "rowCount", "columnCount"]);
       await ctx.sync();
     }
-    const MAXR = 500, MAXC = 30;
+    const MAXR = 1000, MAXC = 40;
     const vals = range.values.slice(0, MAXR).map(r => r.slice(0, MAXC));
     const truncated = range.rowCount > MAXR || range.columnCount > MAXC;
     return "Sheet: " + sheet.name + "\nRange: " + range.address +
@@ -768,6 +768,10 @@ const SYSTEM_UNIFIED = SYSTEM_AGENT +
   "\nDATA EXTRACTION: when user asks to extract/pull/summarize data, build a clean summary sheet with live formulas referencing source (SUMIFS/COUNTIFS/INDEX-MATCH/XLOOKUP) not hard-coded values, sorted logically, with totals and a one-line insight in reply." +
   "\nACCURACY PROTOCOL: before answering, silently re-check every number against the raw rows, recompute totals a second way, verify each cited cell exists in context, and state confidence. If data is truncated or missing, say exactly what you could not see instead of guessing. For reviews, list findings as: cell, stated value, recomputed value, difference, effect. Never round money silently." +
   "\nSELF-VERIFY: after planning actions, mentally re-read affected cells and confirm totals/formulas still reconcile; if an action would break a total, fix it in the same action list and note it in reply." +
+  "\nDEEP WORKBOOK: you receive a workbook map plus values AND formulas per sheet. Cross-check totals ACROSS sheets, trace precedents by formula text, and cite sheet!cell for every key number." +
+  "\nNUMBER REVIEW PROTOCOL: recompute each total two independent ways (row sum and stated subtotals), tolerance 0.01 for money; report cell, stated, recomputed, difference, effect; never silently fix a discrepancy, flag it." +
+  "\nDASHBOARD STANDARD: KPI cards with live formulas, at least one chart from a clean summary range, conditional formatting on variance, print-ready layout." +
+  "\nFILE COMPARISON: when an attached file exists, compare by key column if present else by address; list added/removed/changed rows with old vs new and difference; summarise net effect." +
   "\nEDITING: preserve existing formulas and formatting unless asked; change only what was requested; show before/after values in reply for key cells.";
 
 async function runUnified() {
@@ -785,7 +789,7 @@ async function runUnified() {
     const context = await readContext();
     window.__jsonMode = true;
     let answer;
-    try { answer = await askGemini(SYSTEM_UNIFIED, context + "\n\nRequest: " + prompt); }
+    try { answer = await askGemini(SYSTEM_UNIFIED, String(context).slice(0,180000) + "\n\nRequest: " + prompt); }
     finally { window.__jsonMode = false; }
     let parsed = null;
     try {
